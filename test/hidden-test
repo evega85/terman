@@ -13,6 +13,7 @@
 #                   and an app that is already open is not called to the front.
 #
 # Exit code: 0 fine; with -u the command's own code; 1 app failed or no picture; 2 wrong use; 124 time limit; 137 memory limit.
+# Flatpak apps get a systemd scope of their own: they end with the hidden desktop, but the memory limit does not cover them.
 # Undo: delete this folder and the link ~/.local/bin/hidden-test.
 set -u
 here="$(dirname "$(readlink -f "$0")")"
@@ -93,7 +94,7 @@ lines=40; [ "$until_exit" = 1 ] && lines=+1       # a test script's output in fu
 applog="$(tail -n $lines "$log" 2>/dev/null)"
 shotlog="$(cat "$R/shot.log" 2>/dev/null)"; kwinlog="$(tail -n 15 "$R/kwin.log")"
 cleanup; { wait $main; } 2>/dev/null
-crashed="$(coredumpctl list --no-pager --no-legend COREDUMP_USER_UNIT="$unit" 2>/dev/null | awk '{print $(NF-1)}' | sort | uniq -c | sed 's/^ *//')"
+crashed="$(coredumpctl list --json=short --no-pager COREDUMP_USER_UNIT="$unit" 2>/dev/null | grep -o '"exe":"[^"]*"' | cut -d'"' -f4 | sort | uniq -c | sed 's/^ *//')"
 [ -n "$applog" ] && printf '%s\n' "$applog"
 [ -n "$crashed" ] && printf 'hidden-test: WARNING, crashed in the test (times, program):\n%s\n' "$crashed"
 case "$result" in
