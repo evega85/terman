@@ -13,7 +13,6 @@
 #                   and an app that is already open is not called to the front.
 #
 # Exit code: 0 fine; with -u the command's own code; 1 app failed or no picture; 2 wrong use; 124 time limit; 137 memory limit.
-# Flatpak apps get a systemd scope of their own: they end with the hidden desktop, but the memory limit does not cover them.
 # Undo: delete this folder and the link ~/.local/bin/hidden-test.
 set -u
 here="$(dirname "$(readlink -f "$0")")"
@@ -57,6 +56,19 @@ cleanup() {
       || echo "hidden-test: WARNING, the real document portal is gone: Flatpak apps will not open" >&2
   fi
 }
+# Flatpak starts each app in a systemd scope of its own, outside this test's limits: bring its processes back into ours.
+own="" top="/sys/fs/cgroup/user.slice/user-$UID.slice/user@$UID.service/app.slice"
+adopt() {
+  local id cg p
+  for id in "$R"/run/.flatpak/[0-9]*; do
+    id="${id##*/}"; [[ $id =~ ^[0-9]+$ ]] || continue
+    for cg in "$top"/app-flatpak-*-"$id".scope; do
+      [ -e "$cg/cgroup.procs" ] || continue
+      [ -n "$own" ] || own="/sys/fs/cgroup$(systemctl --user show -p ControlGroup --value "$unit")"
+      while read -r p; do echo "$p" > "$own/cgroup.procs"; done < "$cg/cgroup.procs"
+    done
+  done
+}
 trap 'cleanup; exit 130' INT TERM; trap cleanup EXIT
 
 # The command goes into a file, so spaces and quotes survive KWin's own splitting.
@@ -87,7 +99,7 @@ systemd-run --user --scope --quiet --unit="$unit" -p MemoryMax="$mem" -p MemoryS
     --socket hidden-test --exit-with-session "$R/session.sh" > "$R/kwin.log" 2>&1 < /dev/null &
 main=$!   # in the background, so Ctrl+C cleans up at once and not at the time limit
 # When done, everything is stopped together: if the desktop closes first, helpers started again at that moment crash.
-{ while kill -0 $main && [ ! -e "$R/done" ]; do sleep 0.1; done; [ -e "$R/done" ] || wait $main; } 2>/dev/null
+{ while kill -0 $main && [ ! -e "$R/done" ]; do adopt; sleep 0.1; done; [ -e "$R/done" ] || wait $main; } 2>/dev/null
 
 state="$(cat "$R/state" 2>/dev/null)"; log="$R/app-shown.log"; [ -f "$log" ] || log="$R/app.log"    # without the noise of the desktop closing
 lines=40; [ "$until_exit" = 1 ] && lines=+1       # a test script's output in full
