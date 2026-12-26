@@ -26,8 +26,9 @@ core.show(get("two b")); ok(until(lambda: get("two b")["shown"]),"a second one, 
 for n in ("hid","two b","hid"):
     r=core.goto(get(n)); ok(r is True and until(lambda: focused()==[n],4),f"Go to {n}: {r} {focused()}")
 if K=="wezterm": ok(until(lambda: all("TerMan" not in w["title"] for w in core.wez_panes()),3),f"titles are put back: {[w['title'] for w in core.wez_panes()]}")
-front=subprocess.Popen([sys.executable,"-c","from PyQt6.QtWidgets import *; a=QApplication([]); w=QLabel('in front'); w.resize(700,500); w.show(); a.exec()"],env={**os.environ,"QT_QPA_PLATFORM":"wayland"},stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-ok(until(lambda: focused()==[]),"another window is in front"); core.goto(get("two b")); ok(until(lambda: focused()==["two b"],4),"Go to brings it forward again"); front.kill(); front.wait()
+flog=open(os.environ["R"]+"/front.log","w"); front=subprocess.Popen([sys.executable,"-c","from PyQt6.QtWidgets import *; a=QApplication([]); w=QLabel('in front'); w.resize(700,500); w.show(); a.focusWindowChanged.connect(lambda x: print('has focus' if x else 'lost focus',flush=True)); print('window opened',flush=True); a.exec()"],env={**os.environ,"QT_QPA_PLATFORM":"wayland"},stdout=flog,stderr=flog)
+away=until(lambda: focused()==[]); ok(away,"another window is in front"+("" if away else f": focus still in {focused()}, its exit code {front.poll()}, it said {open(flog.name).read().split(chr(10))}"))
+core.goto(get("two b")); ok(until(lambda: focused()==["two b"],4),"Go to brings it forward again"); front.kill(); front.wait()
 old={t["key"] for t in core.terminals()}; core.open_window("/usr/lib"); new=lambda: [t for t in core.terminals() if t["key"] not in old]
 ok(until(lambda: len(new())==1) and new()[0]["folder"]=="/usr/lib","a plain window is listed once, right folder"); p=new()[0]; ok(until(lambda: focused()==[]) and core.goto(get("hid")) is True and until(lambda: focused()==["hid"],4) and core.goto(p) is True and until(lambda: focused()==[],4),"Go to a plain window")
 env=core.env_of(p["pid"]); ok("WARP_FOCUS_URL" not in env and env.get("TERM_PROGRAM")!="WarpTerminal","nothing of Warp leaks in")
