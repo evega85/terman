@@ -1,0 +1,38 @@
+#!/usr/bin/env python3
+"""Pick a project folder that has Claude conversations, then open `claude --resume` there in tmux (via ccs)."""
+import glob, json, os, subprocess, sys, time
+best = {}
+for f in glob.glob(os.path.expanduser('~/.claude/projects/*/*.jsonl')):
+    try: m = os.path.getmtime(f)
+    except OSError: continue
+    d = os.path.dirname(f)
+    if d in best and best[d][0] >= m: continue
+    cwd = None
+    try:
+        with open(f, errors='ignore') as fh:
+            for i, line in enumerate(fh):
+                if i > 60: break
+                if '"cwd"' in line:
+                    try: cwd = json.loads(line).get('cwd')
+                    except ValueError: pass
+                    if cwd: break
+    except OSError: continue
+    if cwd and os.path.isdir(cwd): best[d] = (m, cwd)
+rows = sorted(best.values(), reverse=True)
+seen, items = set(), []
+for m, c in rows:
+    if c in seen: continue
+    seen.add(c); items.append((m, c))
+    if len(items) == 9: break
+if not items: sys.exit('no conversations found')
+def ago(m):
+    s = time.time() - m
+    return f'{int(s/60)}m' if s < 3600 else f'{int(s/3600)}h' if s < 86400 else f'{int(s/86400)}d'
+for i, (m, c) in enumerate(items, 1):
+    print(f'  {i}  {ago(m):>4}  {c.replace(os.path.expanduser("~"), "~")}')
+try: k = input('project number (Enter = cancel): ').strip()
+except EOFError: sys.exit()
+if not k.isdigit() or not 1 <= int(k) <= len(items): sys.exit()
+cwd = items[int(k) - 1][1]
+os.chdir(cwd)
+os.execv(os.path.join(os.path.dirname(os.path.realpath(__file__)), 'ccs'), ['ccs', os.path.basename(cwd), '--resume'])

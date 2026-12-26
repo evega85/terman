@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# ccs [name] [claude args...]  - Claude Code in a named tmux session (phone-attachable)
+#   ccs            session named after the current folder
+#   ccs debloat    session "debloat" (joins it if it already exists)
+#   ccs ls         list sessions
+#   ccs debloat --resume   extra args go to claude when the session is created
+#   ccs --agy name [agy args...]   the same with agy
+agent=claude; [ "${1:-}" = --agy ] && { agent=agy; shift; }
+case "${1:-}" in
+  ls|-l) exec tmux ls ;;
+  -h|--help) sed -n '2,8p' "$0"; exit 0 ;;
+esac
+name="${1:-$(basename "$PWD")}"; [ $# -gt 0 ] && shift
+name="${name//[.:]/_}"
+if ! tmux has-session -t "=$name" 2>/dev/null; then
+  # Started in Warp: let the Warp plugin's status messages out, for this chat only (side bar badges)
+  warp=()
+  [ "${TERM_PROGRAM:-}" = WarpTerminal ] && [ -z "${TMUX:-}" ] &&
+    warp=(-e "WARP_CLIENT_VERSION=${WARP_CLIENT_VERSION:-}" -e "WARP_CLI_AGENT_PROTOCOL_VERSION=${WARP_CLI_AGENT_PROTOCOL_VERSION:-}")
+  [ $agent = agy ] && warp+=(-e CLAUDECODE=)      # its tab marks stay quiet when Claude runs it; this one is yours
+  tmux new-session -d -s "$name" -c "$PWD" "${warp[@]}" $agent "$@"
+  [ "${TERM_PROGRAM:-}" = WarpTerminal ] && tmux set-option -p -t "=$name:" allow-passthrough on 2>/dev/null
+  tmux set-option -t "=$name:" @ccs 1 2>/dev/null
+fi
+if [ -n "${TMUX:-}" ]; then exec tmux switch-client -t "=$name"; else exec tmux attach -t "=$name"; fi

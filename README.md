@@ -1,0 +1,65 @@
+# TerMan
+
+A small terminal manager for Linux, made for people who run many AI coding chats. It lists every open terminal and every [Claude Code](https://claude.com/claude-code) and Antigravity (`agy`) chat, also the hidden ones, with the memory each one uses.
+
+![TerMan](screenshots/window.png)
+
+## What it does
+- **Hide and show:** chats run in [tmux](https://github.com/tmux/tmux), so closing a tab only hides them. Bring one back with a click.
+- **Go to:** brings the tab or window of that terminal to the front. Double-clicking the row does the same.
+- **Close and Reopen:** a closed chat can be opened again where you left off.
+- **Compact:** has an idle chat shorten its own history.
+- **Auto-close (off at first):** closes hidden chats that have been idle for a time you choose, or sooner when memory runs low. Never one that is on screen, working, waiting for you, has an unsent message, or is set to Keep open.
+- **Your terminal program:** Warp, WezTerm, Konsole or Kitty. New terminal > Open in.
+- **Marks in tab names (optional):** ⏳ working, ✅ done, 🔴 needs you, 🔵 done but background work still runs. With a sound if you like.
+
+## Install
+Needs Python 3.11 or newer, PyQt6 with SVG pictures, tmux, and one of the four terminal programs. On Debian and Ubuntu:
+```
+sudo apt install tmux jq python3-pyqt6 qt6-svg-plugins
+```
+Then download it to a folder where it can stay:
+```
+git clone https://github.com/evega85/terman.git
+cd terman
+./install.sh          # start menu entry and the auto-close check
+./install.sh shell    # optional: typing `claude` or `agy` in bash starts the chat in tmux
+./install.sh marks    # optional: marks in the tab names; adds hooks to Claude Code and agy
+```
+Without `shell`, only chats started from TerMan can be hidden and shown. `./install.sh remove` takes everything out again.
+
+**What it changes:** `shell` adds one line to `~/.bashrc`. `marks` adds one line to `~/.tmux.conf` and hooks to `~/.claude/settings.json` and `~/.gemini/config/hooks.json`, and keeps a copy of those two files first. Your own hooks stay.
+
+## Project folders
+![New terminal menu](screenshots/new-menu.png)
+
+Use New terminal > Choose project folder, and pick the folder your projects are in. Each folder in it is then listed.
+If some of those hold projects themselves, name them under `groups` in `~/.local/state/terman/settings.json`:
+```
+"projects": "/home/you/Projects", "groups": ["Tools"]
+```
+
+## Known limits
+- Made and tested on KDE Plasma 6 with Wayland. On other desktops, Go to picks the right tab but may not bring its window to the front.
+- Terminals started without tmux can be listed, gone to and closed, but not hidden.
+- agy chats are only known to be idle when the marks are installed; without them, auto-close and Compact leave agy alone.
+- A chat stopped with Esc can keep ⏳ until your next message.
+- English only for now.
+- Shared as is. Bug reports are welcome, but answers may be slow.
+
+Nothing leaves your computer: TerMan only talks to tmux, your terminal program and your desktop.
+It is not made by or connected to Anthropic, Google or the makers of the terminal programs.
+
+## Tests
+They use stand-in chats, their own tmux and a hidden desktop (needs `kwin_wayland`), so your terminals are left alone.
+```
+test/run.sh /tmp/terman-test        # the window
+python3 test/auto_test.py           # auto-close rules
+python3 test/agent_mark_test.py     # tab marks
+test/install_test.sh                # installer, in a throwaway home
+test/warp_test.sh warm              # with the real Warp
+test/opener_test.sh konsole         # or kitty, wezterm
+```
+
+## License
+GPL-3.0-or-later. See [LICENSE](LICENSE).
