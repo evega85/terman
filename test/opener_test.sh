@@ -1,7 +1,9 @@
 #!/bin/bash
 # Show, Go to, Hide, plain window and Close with a real terminal program, on a hidden desktop with a throwaway home.
 #   opener_test.sh konsole | kitty | wezterm      (TERMAN_KITTY=/path/to/kitty for one that is not installed)
-set -u; here="$(dirname "$(readlink -f "$0")")"; export K="${1:?which terminal}"; R=$(mktemp -d); [[ "$R" == /tmp/tmp.* ]] || exit 1; chmod 700 "$R"; mkdir -m 700 "$R/run" "$R/run/wezterm"
+set -u; here="$(dirname "$(readlink -f "$0")")"
+[ -n "${HIDDEN_TEST:-}" ] || exec "$here/hidden-test" -u -t 75 -s 1100x800 -- "$here/$(basename "$0")" "$@"      # all of it on a hidden desktop, see there
+export K="${1:?which terminal}" R=$HOME; mkdir -m 700 "$XDG_RUNTIME_DIR/wezterm"
 export R TERMAN_TMUX="/usr/bin/tmux -S $R/tmux.sock" TERMAN_STATE=$R/state
 $TERMAN_TMUX -f "$here/../tmux.conf" new-session -d -s hid -c /tmp "exec bash --norc"; $TERMAN_TMUX set -g focus-events on; $TERMAN_TMUX new-session -d -s "two b" -c /usr "exec bash --norc"
 cat > $R/t.py <<P
@@ -31,9 +33,6 @@ ok(until(lambda: len(new())==1) and new()[0]["folder"]=="/usr/lib","a plain wind
 env=core.env_of(p["pid"]); ok("WARP_FOCUS_URL" not in env and env.get("TERM_PROGRAM")!="WarpTerminal","nothing of Warp leaks in")
 ok(core.close(p) and until(lambda: not new()),"Close a plain window"); ok(core.hide(get("hid")) is True and until(lambda: not get("hid")["shown"]) and get("two b")["shown"],"Hide: only that one, it still runs")
 P
-timeout 58 env -u DISPLAY -u TMUX -u TMUX_PANE -u XDG_DATA_HOME -u XDG_CONFIG_HOME -u WEZTERM_UNIX_SOCKET HOME=$R XDG_RUNTIME_DIR=$R/run WARP_FOCUS_URL=warp://session/no TERM_PROGRAM=WarpTerminal WAYLAND_DISPLAY=topen dbus-run-session -- kwin_wayland --virtual --xwayland \
-  --width 1100 --height 800 --socket topen --no-lockscreen --exit-with-session "env WAYLAND_DISPLAY=topen python3 -B $R/t.py" > "$R/out" 2>&1 </dev/null
+WARP_FOCUS_URL=warp://session/no TERM_PROGRAM=WarpTerminal timeout 58 python3 -B $R/t.py > "$R/out" 2>&1 </dev/null
 grep -E '^(ok|FAIL|Trace)|^[A-Za-z]+Error|^  File' "$R/out"; n=$(grep -c '^ok' "$R/out"); bad=$(grep -cE '^(FAIL|Trace)' "$R/out"); [ "$n" -ge 14 ] || tail -5 "$R/out"
-$TERMAN_TMUX kill-server 2>/dev/null
-"$here/stop-leftovers.sh" "$R/run" 2>/dev/null; for p in $(pgrep -u "$USER" .); do grep -qzxF "HOME=$R" /proc/$p/environ 2>/dev/null && kill $p 2>/dev/null; done; sleep 0.5; rm -rf --one-file-system "${R:?}"
 [ "$n" -ge 14 ] && [ "$bad" = 0 ] && echo "OPENER PASS $K"

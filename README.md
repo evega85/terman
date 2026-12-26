@@ -51,7 +51,7 @@ Nothing leaves your computer: TerMan only talks to tmux, your terminal program a
 It is not made by or connected to Anthropic, Google or the makers of the terminal programs.
 
 ## Tests
-They use stand-in chats, their own tmux and a hidden desktop (needs `kwin_wayland`), so your terminals are left alone.
+They use stand-in chats, their own tmux and a hidden desktop (`test/hidden-test`, needs `kwin_wayland` and systemd), so your terminals are left alone.
 ```
 test/run.sh /tmp/terman-test        # the window
 python3 test/auto_test.py           # auto-close rules
@@ -59,6 +59,7 @@ python3 test/agent_mark_test.py     # tab marks
 test/install_test.sh                # installer, in a throwaway home
 test/warp_test.sh warm              # with the real Warp
 test/opener_test.sh konsole         # or kitty, wezterm
+test/window_test.sh                 # WezTerm windows
 ```
 
 ## License

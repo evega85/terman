@@ -1,0 +1,105 @@
+#!/bin/bash
+# Runs an app on a hidden desktop: nothing shows on the real screen, and the test cannot reach the running apps' session.
+#
+#   hidden-test [options] -- command [args]
+#
+#   -o FILE         where to save the picture (default /tmp/hidden-test-<app>.png)
+#   -w SECONDS      wait before the picture is taken, then close the app (default 5)
+#   -u              until-exit: let the command run until it ends by itself (for test scripts; it may call `hidden-shot FILE`)
+#   -t SECONDS      hard time limit (default 120)
+#   -m SIZE         memory limit for everything in the test (default 6G, plus 1G swap)
+#   -s WxH          screen size (default 1280x800)
+#   --real-home     the app sees the real home folder. Default is an empty throwaway one, so real settings stay untouched
+#                   and an app that is already open is not called to the front.
+#
+# Exit code: 0 fine; with -u the command's own code; 1 app failed or no picture; 2 wrong use; 124 time limit; 137 memory limit.
+# Undo: delete this folder and the link ~/.local/bin/hidden-test.
+set -u
+here="$(dirname "$(readlink -f "$0")")"
+out="" wait=5 until_exit=0 limit=120 mem=6G size=1280x800 real_home=0
+usage() { sed -n '2,/^# Undo/s/^# \{0,1\}//p' "$0"; }
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o|-w|-t|-m|-s) [ $# -ge 2 ] || { echo "hidden-test: $1 needs a value" >&2; exit 2; }
+      case "$1" in -o) out=$2;; -w) wait=$2;; -t) limit=$2;; -m) mem=$2;; -s) size=$2;; esac; shift 2;;
+    -u) until_exit=1; shift;;
+    --real-home) real_home=1; shift;;
+    -h|--help) usage; exit 0;;
+    --) shift; break;;
+    -*) echo "hidden-test: unknown option $1" >&2; exit 2;;
+    *) break;;
+  esac
+done
+[ $# -gt 0 ] || { usage >&2; exit 2; }
+[[ $size =~ ^[0-9]+x[0-9]+$ && $wait =~ ^[0-9]+$ && $limit =~ ^[0-9]+$ ]] || { echo "hidden-test: bad size or seconds" >&2; exit 2; }
+command -v -- "$1" >/dev/null || { echo "hidden-test: $1 not found" >&2; exit 2; }
+: "${out:=/tmp/hidden-test-$(basename -- "$1").png}"; out="$(realpath -m -- "$out")"
+[ "$until_exit" = 1 ] || rm -f -- "$out"          # an old picture must not pass for a new one
+
+real_run="${XDG_RUNTIME_DIR:-/run/user/$UID}"; doc_before=0; mountpoint -q "$real_run/doc" && doc_before=1
+R="$(mktemp -d /tmp/hidden-test.XXXXXX)" || exit 1; unit="hidden-test-${R##*.}.scope"
+mkdir -m 700 "$R/run" "$R/home" "$R/bin" "$R/home/.config" "$R/tmux"; ln -s "$here/shot.py" "$R/bin/hidden-shot"
+for f in kdeglobals fontconfig; do cp -r "$HOME/.config/$f" "$R/home/.config/" 2>/dev/null; done    # same colours and fonts
+
+cleanup() {
+  trap - EXIT INT TERM
+  systemctl --user stop "$unit" 2>/dev/null        # everything the test started, also what it left in the background
+  result="$(systemctl --user show -p Result --value "$unit" 2>/dev/null)"
+  systemctl --user reset-failed "$unit" 2>/dev/null
+  # The test's own document portal shows REAL files: unmount it first, and never delete through a mount.
+  while read -r m; do fusermount3 -uz "$m" 2>/dev/null; done < <(awk -v r="$R/" 'index($5, r) == 1 {print $5}' /proc/self/mountinfo)
+  if grep -qF " $R/" /proc/self/mountinfo; then echo "hidden-test: $R still has something mounted, left in place" >&2
+  else rm -rf --one-file-system -- "$R"; fi
+  if [ $doc_before = 1 ] && ! mountpoint -q "$real_run/doc"; then
+    systemctl --user restart xdg-document-portal; sleep 1
+    mountpoint -q "$real_run/doc" && echo "hidden-test: the real document portal had gone, started again" >&2 \
+      || echo "hidden-test: WARNING, the real document portal is gone: Flatpak apps will not open" >&2
+  fi
+}
+trap 'cleanup; exit 130' INT TERM; trap cleanup EXIT
+
+# The command goes into a file, so spaces and quotes survive KWin's own splitting.
+{ echo '#!/bin/bash'
+  [ $real_home = 1 ] && printf 'export HOME=%q\n' "$HOME"
+  printf 'cd %q || exit 1\n' "$PWD"; printf 'exec'; printf ' %q' "$@"; echo; } > "$R/app.sh"
+cat > "$R/session.sh" <<'IN'
+#!/bin/bash
+bash "$HIDDEN_TEST/app.sh" > "$HIDDEN_TEST/app.log" 2>&1 & app=$!
+if [ "$HT_UNTIL_EXIT" = 0 ]; then
+  for ((i = 0; i < HT_WAIT * 4; i++)); do kill -0 $app 2>/dev/null || break; sleep 0.25; done
+  if kill -0 $app 2>/dev/null; then hidden-shot "$HT_OUT" > "$HIDDEN_TEST/shot.log" 2>&1
+    cp "$HIDDEN_TEST/app.log" "$HIDDEN_TEST/app-shown.log"; echo running > "$HIDDEN_TEST/state"; exit 0; fi
+fi
+wait $app; echo "exit $?" > "$HIDDEN_TEST/state"
+IN
+chmod +x "$R/app.sh" "$R/session.sh"
+
+unset_vars=(); for v in DISPLAY WAYLAND_DISPLAY XAUTHORITY DBUS_SESSION_BUS_ADDRESS XDG_CONFIG_HOME XDG_DATA_HOME XDG_CACHE_HOME \
+  XDG_STATE_HOME TMUX TMUX_PANE WEZTERM_UNIX_SOCKET WEZTERM_PANE SESSION_MANAGER XDG_ACTIVATION_TOKEN DESKTOP_STARTUP_ID; do unset_vars+=(-u "$v"); done
+systemd-run --user --scope --quiet --unit="$unit" -p MemoryMax="$mem" -p MemorySwapMax=1G -p OOMPolicy=kill \
+  -p RuntimeMaxSec="$limit" -p TimeoutStopSec=5 -- \
+  env "${unset_vars[@]}" HOME="$R/home" XDG_RUNTIME_DIR="$R/run" TMUX_TMPDIR="$R/tmux" PATH="$R/bin:$PATH" \
+    FLATPAK_USER_DIR="${FLATPAK_USER_DIR:-$HOME/.local/share/flatpak}" QT_QPA_PLATFORM=wayland KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 \
+    HIDDEN_TEST="$R" HT_OUT="$out" HT_WAIT="$wait" HT_UNTIL_EXIT="$until_exit" \
+  dbus-run-session -- kwin_wayland --virtual --xwayland --no-lockscreen --width "${size%x*}" --height "${size#*x}" \
+    --socket hidden-test --exit-with-session "$R/session.sh" > "$R/kwin.log" 2>&1 < /dev/null &
+{ wait $!; } 2>/dev/null      # in the background, so Ctrl+C cleans up at once and not at the time limit
+
+state="$(cat "$R/state" 2>/dev/null)"; log="$R/app-shown.log"; [ -f "$log" ] || log="$R/app.log"    # without the noise of the desktop closing
+lines=40; [ "$until_exit" = 1 ] && lines=+1       # a test script's output in full
+applog="$(tail -n $lines "$log" 2>/dev/null)"
+shotlog="$(cat "$R/shot.log" 2>/dev/null)"; kwinlog="$(tail -n 15 "$R/kwin.log")"
+cleanup
+[ -n "$applog" ] && printf '%s\n' "$applog"
+case "$result" in
+  oom-kill) echo "hidden-test: STOPPED, went over the memory limit ($mem)"; exit 137;;
+  timeout) echo "hidden-test: STOPPED, went over the time limit (${limit}s)"; exit 124;;
+esac
+case "$state" in
+  running) [ -s "$out" ] && { echo "hidden-test: ok, still running after ${wait}s, picture: $out"; exit 0; }
+    echo "hidden-test: app ran but no picture: $shotlog"; exit 1;;
+  exit*) code=${state#exit }
+    [ "$until_exit" = 1 ] && { echo "hidden-test: command ended with code $code"; exit "$code"; }
+    echo "hidden-test: the app closed by itself before the picture (code $code)"; exit 1;;
+  *) echo "hidden-test: the hidden desktop did not start or crashed:"; printf '%s\n' "$kwinlog"; exit 1;;
+esac

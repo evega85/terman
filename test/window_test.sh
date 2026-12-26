@@ -1,6 +1,8 @@
 #!/bin/bash
-# Opens real WezTerm windows on a hidden desktop with a private runtime folder: first window, second window, showing a hidden one.
-set -u; here="$(dirname "$(readlink -f "$0")")"; R=$(mktemp -d); chmod 700 $R; mkdir -m 700 $R/wezterm; export XDG_RUNTIME_DIR=$R TERMAN_TMUX="tmux -L termanwin" TERMAN_WARP=false; unset DISPLAY TMUX TMUX_PANE WEZTERM_UNIX_SOCKET WEZTERM_PANE
+# Opens real WezTerm windows on a hidden desktop: first window, second window, showing a hidden one.
+set -u; here="$(dirname "$(readlink -f "$0")")"
+[ -n "${HIDDEN_TEST:-}" ] || exec "$here/hidden-test" -u -t 60 -s 1200x900 -- "$here/$(basename "$0")" "$@"      # all of it on a hidden desktop, see there
+R=$HOME; mkdir -m 700 "$XDG_RUNTIME_DIR/wezterm"; export TERMAN_TMUX="tmux -L termanwin" TERMAN_WARP=false
 $TERMAN_TMUX -f /dev/null new-session -d -s hid -c /tmp "exec bash --norc"
 cat > $R/t.py <<P
 import sys,time; sys.path.insert(0,"$here/..")
@@ -16,6 +18,5 @@ h=next(t for t in core.terminals() if t["name"]=="hid"); ok(not h["shown"],"hidd
 ts=core.terminals(); ok(next(t for t in ts if t["name"]=="hid")["shown"],"Show brings it on screen"); ok(len(ts)==3,"each terminal listed once: %d"%len(ts))
 w=next(t for t in ts if t["key"][0]=="w"); ok(core.close(w) and len(core.terminals())==2,"closes a plain window")
 P
-timeout 40 env WAYLAND_DISPLAY=tw dbus-run-session -- kwin_wayland --virtual --xwayland --width 1200 --height 900 --socket tw --no-lockscreen --exit-with-session "env WAYLAND_DISPLAY=tw python3 -B $R/t.py" > "$R/out" 2>&1 </dev/null
-grep -E '^(ok|FAIL|Trace)|Error' "$R/out" 
-$TERMAN_TMUX kill-server 2>/dev/null; "$here/stop-leftovers.sh" "$R"
+timeout 40 python3 -B $R/t.py > "$R/out" 2>&1 </dev/null
+grep -E '^(ok|FAIL|Trace)|Error' "$R/out"; [ "$(grep -c '^ok' "$R/out")" -ge 7 ] && ! grep -qE '^(FAIL|Trace)' "$R/out" && echo "WINDOW PASS"

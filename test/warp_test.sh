@@ -1,11 +1,13 @@
 #!/bin/bash
 # Show and Hide with the real Warp, on a hidden desktop with a throwaway home. Your own Warp is not touched.
 #   warp_test.sh warm    Warp is already open        warp_test.sh cold    Warp is not running
-set -u; here="$(dirname "$(readlink -f "$0")")"; mode="${1:-warm}"; R=$(mktemp -d); chmod 700 $R; mkdir -p $R/run $R/.config/warp-terminal; chmod 700 $R/run
+set -u; here="$(dirname "$(readlink -f "$0")")"; export OUTER="${OUTER:-${DISPLAY:-none}}"
+[ -n "${HIDDEN_TEST:-}" ] || exec "$here/hidden-test" -u -t 75 -s 1100x800 -- "$here/$(basename "$0")" "$@"      # all of it on a hidden desktop, see there
+mode="${1:-warm}"; R=$HOME; mkdir -p $R/.config/warp-terminal
 mkdir $R/bin; printf '#!/bin/bash\nexec /usr/bin/tmux -S %s/tmux.sock "$@"\n' $R > $R/bin/tmux
 printf '#!/bin/bash\necho "$*" >> %s/claude.log\nwhile sleep 1; do :; done\n' $R > $R/bin/claude; chmod +x $R/bin/*
 echo "PATH=$R/bin:\$PATH" | tee $R/.profile > $R/.bashrc; mkdir -p $R/.claude/projects/p; echo '{"cwd": "/usr"}' > $R/.claude/projects/p/a.jsonl
-export TMUX_TMPDIR=$R TERMAN_TMUX="$R/bin/tmux" TERMAN_STATE=$R/state OUTER="${DISPLAY:-none}" MODE=$mode R
+export TMUX_TMPDIR=$R TERMAN_TMUX="$R/bin/tmux" TERMAN_STATE=$R/state MODE=$mode R
 printf '{"prefs": {"HasCompletedOnboarding": "true", "HasCompletedHOAOnboarding": "true"}}\n' > $R/.config/warp-terminal/user_preferences.json
 $TERMAN_TMUX -f /dev/null new-session -d -s hid -c /tmp "exec bash --norc"; $TERMAN_TMUX new-session -d -s "two b" -c /usr "exec bash --norc"; $TERMAN_TMUX set -g focus-events on
 cat > $R/t.py <<P
@@ -51,9 +53,6 @@ old={t["key"] for t in core.terminals()}; core.open_window("/usr/lib"); new=[t f
 ok(len(new)==1 and new[0]["key"][0]=="p" and new[0]["folder"]=="/usr/lib","a plain Warp tab opens and is listed with its folder")
 ok(len({t["key"] for t in core.terminals()})==len(core.terminals()) and core.close(new[0]) and until(lambda: new[0]["key"] not in {t["key"] for t in core.terminals()}),"closing it from the list works")
 P
-PATH="$R/bin:$PATH" timeout 55 env -u DISPLAY -u TMUX -u TMUX_PANE -u XDG_DATA_HOME -u XDG_CONFIG_HOME HOME=$R XDG_RUNTIME_DIR=$R/run WAYLAND_DISPLAY=twarp dbus-run-session -- kwin_wayland --virtual --xwayland \
-  --width 1100 --height 800 --socket twarp --no-lockscreen --exit-with-session "env WAYLAND_DISPLAY=twarp python3 -B $R/t.py" > "$R/out" 2>&1 </dev/null
+PATH="$R/bin:$PATH" timeout 55 python3 -B $R/t.py > "$R/out" 2>&1 </dev/null
 grep -E '^(ok|FAIL|Trace|     shells)|^[A-Za-z]+Error|^  File' "$R/out"; n=$(grep -c '^ok' "$R/out"); bad=$(grep -cE '^(FAIL|Trace)' "$R/out")
-$TERMAN_TMUX kill-server 2>/dev/null
-for p in $(pgrep -u "$USER" .); do grep -qzF "HOME=$R" /proc/$p/environ 2>/dev/null && kill $p 2>/dev/null; done; sleep 0.5; rm -rf "$R" 2>/dev/null
 [ "$n" -ge 18 ] && [ "$bad" = 0 ] && echo "WARP PASS $mode"
