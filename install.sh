@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Safe to run again. Nothing here needs root.
 #   install.sh           TerMan in the start menu, and the auto-close check (does nothing until you turn auto-close on)
-#   install.sh marks     working / done / needs you marks in tab names, through Claude Code's and agy's hooks
+#   install.sh marks     working / done / needs you marks in tab names, for Claude Code, agy and OpenCode
 #   install.sh shell     `claude` and `agy` typed in bash start inside tmux
 #   install.sh remove    takes all of it out again; your settings and chats stay
 set -eu

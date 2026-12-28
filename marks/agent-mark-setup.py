@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install (or 'off' to remove) the marks of agent-mark.sh for Claude Code and agy. Safe to run again."""
+"""Install (or 'off' to remove) the marks of agent-mark.sh for Claude Code, agy and OpenCode. Safe to run again."""
 import json, os, shutil, subprocess, sys, time
 from pathlib import Path
 here = Path(__file__).resolve().parent
@@ -37,6 +37,12 @@ data.pop("agent-mark", None)
 if not off:
     data["agent-mark"] = {e: [{"type": "command", "command": f'"{script}" agy {e}', "timeout": 5}] for e in ("PreInvocation", "Stop")}
 write(path, data)
+
+# OpenCode, if it is there: a link to our plugin folder
+path = home / ".config/opencode/plugins/terman-marks"
+if path.is_symlink(): path.unlink()
+if not off and path.parent.parent.is_dir() and not path.exists():
+    path.parent.mkdir(exist_ok=True); path.symlink_to(here / "opencode")
 
 # tmux: the running server now; tmux.conf covers later starts
 fmt = next(l for l in (here / "../tmux.conf").read_text().splitlines() if l.startswith("set -g set-titles-string")).split("'")[1]
