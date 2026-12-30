@@ -48,6 +48,7 @@ time, because the page has its own certificate. Press Connect on the phone, and 
 You see the live screen of every chat and terminal that runs in tmux, with a box to type in and keys like Esc and the arrows. **Fit** makes
 the chat as wide as the phone while you look at it, also on the computer; it goes back when you leave it or type at the computer.
 
+- Swipe to scroll back, also in Claude Code; **Newest** jumps back to the end.
 - A phone you allow can do everything you can do in those terminals. Lost it? Phone button > Forget phones.
 - Only devices on your own network can reach it, over https. It does not go through anyone's server, so it does not work away from home.
 - With a firewall, open TCP port 8557 for your own network. For ufw: `sudo ufw allow from 192.168.1.0/24 to any port 8557 proto tcp` (with your network's numbers).

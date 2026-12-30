@@ -104,6 +104,25 @@ function room() {       // how many letters fit on this phone
   const r = s.getBoundingClientRect(), high = parseFloat(getComputedStyle($('screen')).lineHeight); s.remove();
   return [Math.floor(($('wrap').clientWidth - 18) / (r.width / 50)), Math.max(Math.floor(($('wrap').clientHeight - 14) / high), 20)];
 }
+// Full-screen programs keep their own history: swipes past the edge go to them as turns of a mouse wheel
+let full = false, turns = 0, sending = false, touch = null;
+async function wheel() {
+  if (sending) return; sending = true;
+  try { while (open && Math.trunc(turns)) { const n = Math.max(-20, Math.min(20, Math.trunc(turns))); turns -= n; await post('/scroll', {pane: open.pane, turns: n}); } } catch (e) { turns = 0; }
+  sending = false;
+}
+function pull(dy, step) {       // true when it is for the program, false when the page itself can still move
+  const w = $('wrap'); if (!full || (dy > 0 ? w.scrollTop > 0 : w.scrollTop + w.clientHeight < w.scrollHeight - 2)) return false;
+  if (turns * dy < 0) turns = 0; turns += dy / step; wheel(); return true;
+}
+$('wrap').addEventListener('touchstart', e => { touch = e.touches.length === 1 ? {x: e.touches[0].clientX, y: e.touches[0].clientY} : null; turns = 0; }, {passive: true});
+$('wrap').addEventListener('touchmove', e => {
+  if (!touch || e.touches.length !== 1) return; const t = e.touches[0], dx = t.clientX - touch.x, dy = t.clientY - touch.y;
+  if (!touch.way) { if (Math.hypot(dx, dy) < 8) return; touch.way = Math.abs(dy) > Math.abs(dx) ? 'y' : 'x'; }
+  if (touch.way === 'y' && pull(dy, 3 * parseFloat(getComputedStyle($('screen')).lineHeight)) && e.cancelable) e.preventDefault();
+  touch.x = t.clientX; touch.y = t.clientY;
+}, {passive: false});
+$('wrap').addEventListener('wheel', e => { if (pull(-e.deltaY, 60)) e.preventDefault(); }, {passive: false});
 let cut = null, shape = null;
 function look() { $('screen').style.fontSize = size + 'px'; $('fit').classList.toggle('on', fitOn); shape = null; cut && cut.abort(); }
 async function chat(c) {
@@ -115,7 +134,7 @@ async function chat(c) {
     try {
       if (fitOn && !shape) shape = room();
       const d = await post('/screen', {pane: c.pane, tag, fit: fitOn ? shape : null}, cut.signal); if (me !== round) return;
-      note(''); tag = d.tag; if (d.text !== undefined) draw(d); if (first) { $('wrap').scrollTop = $('wrap').scrollHeight; first = false; }
+      note(''); tag = d.tag; if (d.text !== undefined) { full = d.full; draw(d); } if (first) { $('wrap').scrollTop = $('wrap').scrollHeight; first = false; }
     } catch (e) {
       if (me !== round || e === 'pair') return;
       if (e === 'gone') { list(); note('That chat was closed.'); return; }
@@ -131,7 +150,7 @@ $('less').onclick = () => { size = Math.max(size - 1, 5); localStorage.size = si
 $('more').onclick = () => { size = Math.min(size + 1, 24); localStorage.size = size; look(); };
 $('fit').onclick = () => { fitOn = !fitOn; localStorage.fit = fitOn ? 1 : 0; look(); };
 let turned; const wide = () => innerWidth; let was = wide(); onresize = () => { if (wide() !== was) { was = wide(); clearTimeout(turned); turned = setTimeout(look, 300); } };
-for (const [name, key] of [['Esc', 'Escape'], ['↑', 'Up'], ['↓', 'Down'], ['Enter', 'Enter'], ['Tab', 'Tab'], ['⇧Tab', 'BTab'], ['←', 'Left'], ['→', 'Right'], ['Space', 'Space'], ['⌫', 'BSpace'], ['PgUp', 'PPage'], ['PgDn', 'NPage'], ['Ctrl C', 'C-c']]) {
+for (const [name, key] of [['Esc', 'Escape'], ['⤓ Newest', 'C-End'], ['↑', 'Up'], ['↓', 'Down'], ['Enter', 'Enter'], ['Tab', 'Tab'], ['⇧Tab', 'BTab'], ['←', 'Left'], ['→', 'Right'], ['Space', 'Space'], ['⌫', 'BSpace'], ['PgUp', 'PPage'], ['PgDn', 'NPage'], ['Ctrl C', 'C-c']]) {
   const b = document.createElement('button'); b.type = 'button'; b.textContent = name; b.onmousedown = e => e.preventDefault();
   b.onclick = () => post('/key', {pane: open.pane, key}).catch(() => note('Not sent.')); $('keys').append(b);
 }

@@ -13,7 +13,7 @@ import core
 PORT = int(os.environ.get("TERMAN_MIRROR_PORT", 8557))
 DIR = core.STATE / "mirror"
 PAGE = Path(__file__).resolve().parent / "mirror.html"
-KEYS = {"Enter", "Escape", "Up", "Down", "Left", "Right", "Tab", "BTab", "Space", "BSpace", "PPage", "NPage", "C-c"}
+KEYS = {"Enter", "Escape", "Up", "Down", "Left", "Right", "Tab", "BTab", "Space", "BSpace", "PPage", "NPage", "C-End", "C-c"}
 ASK_FOR = 120       # seconds a phone waits for Allow
 HISTORY = 300       # lines above the screen
 lock, asking = threading.Lock(), {}
@@ -130,12 +130,24 @@ def there(pane):
 
 
 def screen(pane):
-    head = tmux("display-message", "-p", "-t", pane, "#{pane_width} #{cursor_x} #{cursor_y} #{pane_height} #{cursor_flag}").stdout.split()
-    if len(head) != 5:
+    head = tmux("display-message", "-p", "-t", pane, "#{pane_width} #{cursor_x} #{cursor_y} #{pane_height} #{cursor_flag} #{alternate_on}").stdout.split()
+    if len(head) != 6:
         return None
     text = tmux("capture-pane", "-e", "-p", "-S", f"-{HISTORY}", "-t", pane).stdout
-    w, x, y, h, on = map(int, head)
-    return dict(width=w, x=x, up=h - 1 - y if on else -1, text=text)
+    w, x, y, h, on, full = map(int, head)
+    return dict(width=w, full=bool(full), x=x, up=h - 1 - y if on else -1, text=text)
+
+
+def scroll(pane, turns):
+    """Programs that fill the screen (Claude Code, agy) keep what is above it to themselves, tmux has no history of them. They scroll with the
+    mouse wheel, so that is what they get: turns of it, up when positive. One that does not know the mouse gets Page Up and Page Down."""
+    f = tmux("display-message", "-p", "-t", pane, "#{alternate_on} #{mouse_any_flag} #{mouse_sgr_flag} #{pane_width} #{pane_height}").stdout.split()
+    if len(f) != 5 or f[0] != "1" or not turns:
+        return False
+    if f[1:3] != ["1", "1"]:
+        return tmux("send-keys", "-t", pane, "PPage" if turns > 0 else "NPage").returncode == 0
+    wheel = f"\x1b[<{64 if turns > 0 else 65};{int(f[3]) // 2};{max(int(f[4]) // 3, 1)}M" * min(abs(turns), 20)
+    return tmux("send-keys", "-t", pane, "-H", *(f"{b:02x}" for b in wheel.encode())).returncode == 0
 
 
 def type_in(pane, text):
@@ -277,6 +289,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply({})
         if self.path == "/type" and isinstance(d.get("text"), str):
             return self.reply({"ok": type_in(pane, d["text"])})
+        if self.path == "/scroll" and type(d.get("turns")) is int:
+            return self.reply({"ok": scroll(pane, d["turns"])})
         if self.path == "/key" and d.get("key") in KEYS:
             return self.reply({"ok": tmux("send-keys", "-t", pane, d["key"]).returncode == 0})
         self.reply({"error": "bad request"}, 400)

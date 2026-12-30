@@ -16,7 +16,8 @@ def call(path, data=None, method="POST", **head):
     c.request(method, path, json.dumps(data or {}) if method == "POST" else None, h); r = c.getresponse(); b = r.read(); c.close()
     return r.status, json.loads(b) if r.getheader("Content-Type") == "application/json" else b, r.getheader("Set-Cookie")
 subprocess.run(["tmux", "-L", L, "-f", "/dev/null", "new-session", "-d", "-s", "demo", "-x", "120", "-y", "30", "-c", "/tmp", "bash --norc"], check=True)
-T("new-session", "-d", "-s", "other", "-x", "120", "-y", "30", "cat"); T("set", "-g", "window-size", "latest")
+FULL = "import sys,tty,os; tty.setraw(0); print('\\x1b[?1049h\\x1b[?1000h\\x1b[?1006hready', end='', flush=True); f=open(sys.argv[1],'ab',0)\nwhile 1: f.write(os.read(0,999))"
+T("new-session", "-d", "-s", "full", "-x", "90", "-y", "30", sys.executable, "-c", FULL, f"{W}/got"); T("new-session", "-d", "-s", "other", "-x", "120", "-y", "30", "cat"); T("set", "-g", "window-size", "latest")
 srv = subprocess.Popen([sys.executable, "-B", str(HERE / "mirror.py")])
 try:
     for _ in range(50):
@@ -35,7 +36,7 @@ try:
     ok(r[1]["state"] == "yes" and all(x in r[2] for x in ("Secure", "HttpOnly", "SameSite=Strict")), "allowed: the phone gets its key")
     ok(call("/allowed", {"id": a["id"]})[1]["state"] == "no", "the key is given once"); ok(cookie.split("=")[1] not in (Path(W) / "mirror/phones.json").read_text(), "only its hash is kept")
     ok(all(f.stat().st_mode & 0o077 == 0 for f in [Path(W) / "mirror", *(Path(W) / "mirror").iterdir()]), "its files are private")
-    cs = call("/chats")[1]["chats"]; ok({c["folder"] for c in cs} >= {"tmp"} and len(cs) == 2, "lists the terminals")
+    cs = call("/chats")[1]["chats"]; ok({c["folder"] for c in cs} >= {"tmp"} and len(cs) == 3, "lists the terminals")
     ids = dict(l.split() for l in T("list-panes", "-a", "-F", "#{session_name} #{pane_id}").splitlines()); demo, other = ids["demo"], ids["other"]
     s = call("/screen", {"pane": demo})[1]; ok(s["width"] == 120 and s["text"], "shows the screen")
     ok(call("/type", {"pane": demo, "text": "printf '\\033[31mred-%s\\033[0m\\n' $((40+2))"})[1]["ok"], "types a line"); t0 = time.time(); s2 = call("/screen", {"pane": demo, "tag": s["tag"]})[1]
@@ -44,6 +45,10 @@ try:
     ok("one" not in T("capture-pane", "-p", "-t", demo), "only in that terminal")
     ok(call("/key", {"pane": demo, "key": "C-c"})[0] == 200 and call("/key", {"pane": demo, "key": "kill-server"})[0] == 400, "only the keys on its list")
     ok(call("/type", {"pane": "demo", "text": "x"})[0] == 404 and call("/type", {"pane": "%99", "text": "x"})[0] == 404, "an unknown terminal is refused")
+    full = ids["full"]; got = lambda: Path(W, "got").read_bytes() if Path(W, "got").exists() else b""
+    ok(call("/scroll", {"pane": full, "turns": 2})[1]["ok"] and call("/scroll", {"pane": full, "turns": -1})[1]["ok"], "scrolls a full-screen program"); time.sleep(0.4)
+    ok(got() == b"\x1b[<64;45;10M" * 2 + b"\x1b[<65;45;10M", f"with turns of the mouse wheel {got()}")
+    ok(call("/scroll", {"pane": demo, "turns": 2})[1]["ok"] is False and call("/scroll", {"pane": full, "turns": "2"})[0] == 400, "nothing is sent to a plain terminal")
     size = lambda: T("display-message", "-p", "-t", demo, "#{window_width}").strip()
     call("/screen", {"pane": demo, "fit": [48, 40]}); time.sleep(0.6); ok(size() == "48", "Fit makes it as wide as the phone")
     ok(next(t for t in core.terminals(plain=False) if t["name"] == "demo")["shown"], "auto-close sees that it is in use")
@@ -56,11 +61,18 @@ try:
             b = p.chromium.launch(); x = b.new_context(ignore_https_errors=True, viewport={"width": 412, "height": 840}, device_scale_factor=2, has_touch=True, is_mobile=True); g = x.new_page(); errs = []
             g.on("pageerror", lambda e: errs.append(str(e))); g.goto(f"https://127.0.0.1:{PORT}/"); g.click("#ask"); g.wait_for_selector("#number:visible"); g.screenshot(path=out / "pair.png")
             ok(g.text_content("#number") == mirror.waiting()["number"], "page: shows the number"); mirror.answer(mirror.waiting()["id"], True)
-            g.wait_for_selector(".chat"); g.screenshot(path=out / "list.png"); ok(g.locator(".chat").count() == 2, "page: lists the terminals")
+            g.wait_for_selector(".chat"); g.screenshot(path=out / "list.png"); ok(g.locator(".chat").count() == 3, "page: lists the terminals")
             g.locator(".chat", has_text="tmp").first.click(); g.locator("#screen", has_text="red-42").wait_for(); g.fill("#text", "ls --color /usr; echo from-phone"); g.click("form button")
             g.locator("#screen", has_text=re.compile("from-phone.*from-phone", re.S)).wait_for(); time.sleep(0.6); g.screenshot(path=out / "chat.png")
             ok(int(size()) < 70 and g.evaluate("document.querySelector('#wrap').scrollWidth<=document.querySelector('#wrap').clientWidth+2"), f"page: fits the phone ({size()} letters wide)")
             ok(g.input_value("#text") == "", "page: the box is empty after sending"); g.click("#fit"); time.sleep(1); ok(not T("list-clients").strip(), "page: Fit off is the plain mirror")
+            g.go_back(); g.wait_for_selector(".chat")
+            g.locator(".chat", has_text=re.compile("python", re.I)).first.click(); g.locator("#screen", has_text="ready").wait_for(); time.sleep(0.8); Path(W, "got").write_bytes(b""); d = x.new_cdp_session(g)
+            def swipe(a, z):
+                d.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": 200, "y": a}]})
+                for i in range(1, 11): d.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": 200, "y": a + (z - a) * i / 10}]}); time.sleep(0.02)
+                d.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []}); time.sleep(0.8)
+            swipe(200, 500); up = got(); swipe(500, 200); down = got()[len(up):]; ok(up.count(b"[<64;") >= 4 and b"[<65;" not in up and down.count(b"[<65;") >= 4 and b"[<64;" not in down, f"page: a swipe scrolls it back and forth ({up.count(b'<64')}, {down.count(b'<65')})")
             g.go_back(); g.wait_for_selector(".chat"); ok(not errs, f"page: no errors {errs}"); b.close()
 finally:
     srv.terminate(); srv.wait(5); T("kill-server")
