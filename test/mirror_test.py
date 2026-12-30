@@ -68,11 +68,12 @@ try:
             ok(g.input_value("#text") == "", "page: the box is empty after sending"); g.click("#fit"); time.sleep(1); ok(not T("list-clients").strip(), "page: Fit off is the plain mirror")
             g.go_back(); g.wait_for_selector(".chat")
             g.locator(".chat", has_text=re.compile("python", re.I)).first.click(); g.locator("#screen", has_text="ready").wait_for(); time.sleep(0.8); Path(W, "got").write_bytes(b""); d = x.new_cdp_session(g)
-            def swipe(a, z):
+            def swipe(a, z, hold=0):
                 d.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": 200, "y": a}]})
                 for i in range(1, 11): d.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": 200, "y": a + (z - a) * i / 10}]}); time.sleep(0.02)
-                d.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []}); time.sleep(0.8)
-            swipe(200, 500); up = got(); swipe(500, 200); down = got()[len(up):]; ok(up.count(b"[<64;") >= 4 and b"[<65;" not in up and down.count(b"[<65;") >= 4 and b"[<64;" not in down, f"page: a swipe scrolls it back and forth ({up.count(b'<64')}, {down.count(b'<65')})")
+                time.sleep(hold); d.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []}); time.sleep(2.5)
+            high = g.evaluate("line()"); swipe(200, 500, 0.3); slow = got().count(b"[<64;"); ok(abs(slow - 300 / high) <= 3, f"page: the text follows the finger ({slow} lines for {300 / high:.0f})"); Path(W, "got").write_bytes(b"")
+            swipe(200, 500); up = got(); ok(up.count(b"[<64;") > slow * 1.5, f"page: a flick glides on ({up.count(b'[<64;')} lines)"); swipe(500, 200); down = got()[len(up):]; ok(up.count(b"[<64;") >= 4 and b"[<65;" not in up and down.count(b"[<65;") >= 4 and b"[<64;" not in down, f"page: a swipe scrolls it back and forth ({up.count(b'<64')}, {down.count(b'<65')})")
             g.go_back(); g.wait_for_selector(".chat"); ok(not errs, f"page: no errors {errs}"); b.close()
 finally:
     srv.terminate(); srv.wait(5); T("kill-server")

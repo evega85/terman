@@ -153,7 +153,7 @@ def scroll(pane, turns):
         return False
     if f[1:3] != ["1", "1"]:
         return tmux("send-keys", "-t", pane, "PPage" if turns > 0 else "NPage").returncode == 0
-    wheel = f"\x1b[<{64 if turns > 0 else 65};{int(f[3]) // 2};{max(int(f[4]) // 3, 1)}M" * min(abs(turns), 20)
+    wheel = f"\x1b[<{64 if turns > 0 else 65};{int(f[3]) // 2};{max(int(f[4]) // 3, 1)}M" * min(abs(turns), 60)
     return tmux("send-keys", "-t", pane, "-H", *(f"{b:02x}" for b in wheel.encode())).returncode == 0
 
 

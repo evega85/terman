@@ -108,21 +108,31 @@ function room() {       // how many letters fit on this phone
 let full = false, turns = 0, sending = false, touch = null;
 async function wheel() {
   if (sending) return; sending = true;
-  try { while (open && Math.trunc(turns)) { const n = Math.max(-20, Math.min(20, Math.trunc(turns))); turns -= n; await post('/scroll', {pane: open.pane, turns: n}); } } catch (e) { turns = 0; }
+  try { while (open && Math.trunc(turns)) { const n = Math.max(-60, Math.min(60, Math.trunc(turns))); turns -= n; await post('/scroll', {pane: open.pane, turns: n}); } } catch (e) { turns = 0; }
   sending = false;
 }
 function pull(dy, step) {       // true when it is for the program, false when the page itself can still move
   const w = $('wrap'); if (!full || (dy > 0 ? w.scrollTop > 0 : w.scrollTop + w.clientHeight < w.scrollHeight - 2)) return false;
   if (turns * dy < 0) turns = 0; turns += dy / step; wheel(); return true;
 }
-$('wrap').addEventListener('touchstart', e => { touch = e.touches.length === 1 ? {x: e.touches[0].clientX, y: e.touches[0].clientY} : null; turns = 0; }, {passive: true});
+// One turn is one line in Claude Code, so the text follows the finger; a flick glides on like any page on a phone
+const line = () => parseFloat(getComputedStyle($('screen')).lineHeight);
+let glide = 0;
+function fling(v) {
+  const me = ++glide, h = line(); let last = performance.now();
+  const step = now => { if (me !== glide || !open || Math.abs(v) < 0.05) return; const dt = Math.min(now - last, 50); last = now; if (!pull(v * dt, h)) return; v *= Math.exp(-dt / 400); requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+$('wrap').addEventListener('touchstart', e => { glide++; touch = e.touches.length === 1 ? {x: e.touches[0].clientX, y: e.touches[0].clientY, v: 0, at: e.timeStamp} : null; turns = 0; }, {passive: true});
 $('wrap').addEventListener('touchmove', e => {
   if (!touch || e.touches.length !== 1) return; const t = e.touches[0], dx = t.clientX - touch.x, dy = t.clientY - touch.y;
   if (!touch.way) { if (Math.hypot(dx, dy) < 8) return; touch.way = Math.abs(dy) > Math.abs(dx) ? 'y' : 'x'; }
-  if (touch.way === 'y' && pull(dy, 3 * parseFloat(getComputedStyle($('screen')).lineHeight)) && e.cancelable) e.preventDefault();
+  touch.mine = touch.way === 'y' && pull(dy, line()); if (touch.mine && e.cancelable) e.preventDefault();
+  const dt = Math.max(e.timeStamp - touch.at, 1), k = Math.min(dt / 40, 1); touch.v += (dy / dt - touch.v) * k; touch.at = e.timeStamp;
   touch.x = t.clientX; touch.y = t.clientY;
 }, {passive: false});
-$('wrap').addEventListener('wheel', e => { if (pull(-e.deltaY, 60)) e.preventDefault(); }, {passive: false});
+$('wrap').addEventListener('touchend', e => { if (touch && touch.mine && e.timeStamp - touch.at < 80 && Math.abs(touch.v) > 0.3) fling(Math.max(-6, Math.min(6, touch.v))); touch = null; }, {passive: true});
+$('wrap').addEventListener('wheel', e => { if (pull(-e.deltaY, 33)) e.preventDefault(); }, {passive: false});
 let cut = null, shape = null;
 function look() { $('screen').style.fontSize = size + 'px'; $('fit').classList.toggle('on', fitOn); shape = null; cut && cut.abort(); }
 async function chat(c) {
