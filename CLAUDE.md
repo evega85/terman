@@ -9,3 +9,7 @@ Public-bound project: no names, clients, private paths or real chat titles in co
 - Add a terminal program: an entry in `OPENERS`, its process name in `HOSTS` and `tab_shells`, a branch in `goto`.
 - `wezterm cli` outside a WezTerm window starts a stray server: always pass `--no-auto-start`.
 - Idle or working comes from Claude's own session file; for agy only from the tmux option `@mark`. Unknown is never closed.
+- Photos: `/photo` keeps them in the state folder under our own names; `/type` pastes each path by itself, waits until the agent shows it as attached, then the text.
+- `android/`: the phone app, plain Java and SDK tools. `Link.java` = finding the computer and accepting only its certificate (keep it that strict), `Watch.java` =
+  notifications through `/news`, `MainActivity.java` = the page, sharing, photo picker. The page's `shared()` and `goPane()` are called by the app.
+  Test builds use another port (`TERMAN_PORT`), so they never meet the real mirror. targetSdk stays 36: 37 needs a new local-network permission.

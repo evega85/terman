@@ -49,9 +49,19 @@ You see the live screen of every chat and terminal that runs in tmux, with a box
 the chat as wide as the phone while you look at it, also on the computer; it goes back when you leave it or type at the computer.
 
 - Swipe to scroll back, also in Claude Code; **Newest** jumps back to the end.
+- The camera button adds photos to a message for Claude Code or Antigravity. They are made smaller first, which also leaves out where they
+  were taken, and TerMan deletes its copies after about a month.
 - A phone you allow can do everything you can do in those terminals. Lost it? Phone button > Forget phones.
 - Only devices on your own network can reach it, over https. It does not go through anyone's server, so it does not work away from home.
 - With a firewall, open TCP port 8557 for your own network. For ufw: `sudo ufw allow from 192.168.1.0/24 to any port 8557 proto tcp` (with your network's numbers).
+
+### The Android app
+The same page without the browser: no certificate warning, it finds the computer by itself, and you get a notification when a chat needs
+you or is done after more than 15 seconds of work (not while you type at the computer). Photos and text can be shared to it from other apps.
+Build it with `android/build.sh` (Android SDK and a JDK, no Gradle) and install it with `adb install -r android/build/terman.apk`.
+- It remembers the certificate of the computer it first connects to and talks to no other one. After a new certificate, press Connect to another computer.
+- Notifications need one quiet connection on Wi-Fi, so it asks to keep running in the background. On a locked phone the chat's name is hidden if you
+  hide sensitive content there. "Off until I open TerMan" in its silent notification stops it.
 
 ## Known limits
 - Made and tested on KDE Plasma 6 with Wayland. On other desktops, Go to picks the right tab but may not bring its window to the front.
@@ -73,6 +83,7 @@ They use stand-in chats, their own tmux and a hidden desktop (`test/hidden-test`
 test/run.sh /tmp/terman-test        # the window
 python3 test/auto_test.py           # auto-close rules
 python3 test/quota_test.py          # quota figures
+TERMAN_PORT=18557 android/build.sh && python3 android/test.py emulator-5554      # the Android app, on an emulator only
 python3 test/mirror_test.py         # phone mirror; with a folder and Playwright also its page
 python3 test/agent_mark_test.py     # tab marks
 python3 test/opencode_mark_test.py  # tab marks in the real OpenCode

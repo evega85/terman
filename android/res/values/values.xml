@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app_name">TerMan</string>
+  <color name="icon">#1F2733</color>
+  <color name="back">#15171B</color>
+  <style name="App" parent="@android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#2F81F7</item>
+    <item name="android:windowBackground">@color/back</item>
+  </style>
+</resources>

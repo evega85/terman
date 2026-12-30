@@ -170,7 +170,7 @@ for (const [name, key] of [['Esc', 'Escape'], ['⤓ Newest', 'C-End'], ['↑', '
 let photos = [];
 function strip() {
   $('photos').hidden = !photos.length || !open || open.kind !== 'chat';
-  $('photos').replaceChildren(...photos.map(p => { const b = document.createElement('button'), x = document.createElement('i'); b.type = 'button'; b.setAttribute('aria-label', 'Take this photo out'); x.textContent = '×'; b.append(p.small || '', x);
+  $('photos').replaceChildren(...photos.map(p => { const b = document.createElement('button'), x = document.createElement('i'); b.type = 'button'; b.setAttribute('aria-label', 'Take this photo out'); x.textContent = '×'; b.append(p.small || 'Photo', x);
     b.onclick = () => { photos = photos.filter(q => q !== p); strip(); }; return b; }));
 }
 function paint(img, most) {
