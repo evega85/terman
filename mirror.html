@@ -9,7 +9,8 @@ small,.dim{color:#9aa1ab}.dot{flex:none;width:12px;height:12px;border-radius:6px
 #quota{display:flex;flex-wrap:wrap;gap:4px 16px;padding:12px 16px 0}#pair{padding:32px 24px;text-align:center}#number{font-size:52px;font-weight:600;letter-spacing:6px;margin:20px}
 #wrap{flex:1;overflow:auto;min-height:0;padding:6px 8px;overscroll-behavior:contain}#screen{margin:0;font-family:"Roboto Mono","DejaVu Sans Mono",Menlo,monospace;line-height:1.25;white-space:pre;width:max-content}
 #screen u.cur{background:#e6e8eb;color:#15171b;text-decoration:none}#keys{display:flex;gap:6px;overflow-x:auto;padding:8px 8px 0;border-top:1px solid #2a2e35}#keys button{flex:none;padding:6px 13px}
-form{display:flex;gap:8px;padding:8px}textarea{flex:1;font:inherit;color:inherit;background:#0f1114;border:1px solid #3a3f48;border-radius:8px;padding:10px;resize:none;height:46px;max-height:140px}
+form{display:flex;gap:8px;padding:8px}#photos{display:flex;gap:8px;overflow-x:auto;padding:8px 8px 0}#photos button{flex:none;padding:0;width:56px;height:56px;overflow:hidden;position:relative}#photos canvas{width:100%;height:100%;object-fit:cover;display:block}#photos i{position:absolute;top:0;right:0;background:#15171bcc;width:20px;line-height:20px;font-style:normal;border-radius:0 0 0 6px}
+#photo{padding:9px 11px;line-height:0}textarea{min-width:0;flex:1;font:inherit;color:inherit;background:#0f1114;border:1px solid #3a3f48;border-radius:8px;padding:10px;resize:none;height:46px;max-height:140px}
 #note{padding:0 14px;color:#f0b429;font-size:14px}
 </style></head><body>
 <header><button id="back" hidden aria-label="Back to the list">‹</button><h1 id="title">TerMan</h1><span id="tools" hidden><button id="fit" title="Make this chat as wide as the phone">Fit</button>
@@ -18,7 +19,7 @@ form{display:flex;gap:8px;padding:8px}textarea{flex:1;font:inherit;color:inherit
 <main id="pair" hidden><p id="pairtext">This phone is not connected to TerMan yet.</p><div id="number" hidden></div><button id="ask" class="main">Connect this phone</button></main>
 <main id="list" hidden><div id="quota"></div><div id="chats"></div></main>
 <div id="wrap" hidden><pre id="screen"></pre></div>
-<div id="keys" hidden></div><form id="form" hidden><textarea id="text" rows="1" placeholder="Type here" autocomplete="off"></textarea><button class="main">Send</button></form>
+<div id="keys" hidden></div><div id="photos" hidden></div><form id="form" hidden><input id="file" type="file" accept="image/*" multiple hidden><button id="photo" type="button" aria-label="Add a photo"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button><textarea id="text" rows="1" placeholder="Type here" autocomplete="off"></textarea><button id="send" class="main">Send</button></form>
 <script>
 const $ = id => document.getElementById(id), sleep = ms => new Promise(r => setTimeout(r, ms));
 let open = null, round = 0, size = +localStorage.size || 11, fitOn = localStorage.fit !== '0';
@@ -32,6 +33,7 @@ function view(v) {
   $('pair').hidden = v !== 'pair'; $('list').hidden = v !== 'list';
   for (const id of ['wrap', 'keys', 'form', 'back', 'tools']) $(id).hidden = v !== 'chat';
   if (v !== 'chat') { $('title').textContent = 'TerMan'; open = null; }
+  if (v !== 'chat') $('photos').hidden = true;
   round++; note('');
 }
 // --- pairing
@@ -50,7 +52,7 @@ async function list() {
   view('list'); const me = round;
   while (me === round) {
     if (!document.hidden) try {
-      const d = await post('/chats'); if (me !== round) return; note('');
+      const d = await post('/chats'); if (me !== round) return; note(photos.length || $('text').value ? 'Tap the chat it is for.' : '');
       $('chats').replaceChildren(...d.chats.map(c => {
         const b = document.createElement('button'), dot = document.createElement('span'), box = document.createElement('div'), t = document.createElement('b'), s = document.createElement('small');
         b.className = 'chat'; dot.className = 'dot ' + (c.state === 'waiting' ? 'waiting' : c.busy ? 'busy' : c.kind === 'chat' ? 'idle' : ''); t.textContent = c.title;
@@ -136,7 +138,7 @@ $('wrap').addEventListener('wheel', e => { if (pull(-e.deltaY, 33)) e.preventDef
 let cut = null, shape = null;
 function look() { $('screen').style.fontSize = size + 'px'; $('fit').classList.toggle('on', fitOn); shape = null; cut && cut.abort(); }
 async function chat(c) {
-  view('chat'); open = c; $('title').textContent = c.title; $('screen').replaceChildren(); look();
+  view('chat'); open = c; $('photo').hidden = c.kind !== 'chat'; strip(); $('title').textContent = c.title; $('screen').replaceChildren(); look();
   const me = round; let tag = '', first = true;
   while (me === round) {
     if (document.hidden) { await sleep(500); continue; }
@@ -164,10 +166,41 @@ for (const [name, key] of [['Esc', 'Escape'], ['⤓ Newest', 'C-End'], ['↑', '
   const b = document.createElement('button'); b.type = 'button'; b.textContent = name; b.onmousedown = e => e.preventDefault();
   b.onclick = () => post('/key', {pane: open.pane, key}).catch(() => note('Not sent.')); $('keys').append(b);
 }
+// --- photos: made smaller here (which also leaves out where they were taken), then sent to the computer
+let photos = [];
+function strip() {
+  $('photos').hidden = !photos.length || !open || open.kind !== 'chat';
+  $('photos').replaceChildren(...photos.map(p => { const b = document.createElement('button'), x = document.createElement('i'); b.type = 'button'; b.setAttribute('aria-label', 'Take this photo out'); x.textContent = '×'; b.append(p.small || '', x);
+    b.onclick = () => { photos = photos.filter(q => q !== p); strip(); }; return b; }));
+}
+function paint(img, most) {
+  const k = Math.min(1, most / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height); return c;
+}
+async function add(file) {
+  if (photos.length >= 10) return note('Ten photos at most in one message.');
+  let img; try { img = await createImageBitmap(file); } catch (e) { return note('That file is not a picture this phone can read.'); }
+  const p = {small: paint(img, 160)}, big = paint(img, 3000); img.close();
+  p.sent = new Promise(r => big.toBlob(r, 'image/jpeg', .9)).then(b => fetch('/photo', {method: 'POST', headers: {'Content-Type': 'application/octet-stream'}, body: b})).then(r => r.ok ? r.json() : {}).then(d => p.name = d.name, () => {});
+  photos.push(p); strip();
+}
+$('photo').onclick = () => $('file').click();
+$('file').onchange = async e => { const all = [...e.target.files]; e.target.value = ''; for (const f of all) await add(f); };
+// --- called by the Android app: photos or text shared from another app, and a tap on a notification
+function shared(names, text) {
+  for (const n of names) photos.push({name: n, sent: Promise.resolve(n)});
+  if (text) $('text').value = [$('text').value, text].filter(Boolean).join('\n'); strip();
+  if (!open) note('Tap the chat it is for.');
+}
+async function goPane(pane) { const c = (await post('/chats')).chats.find(c => c.pane === pane); if (c && !(open && open.pane === pane)) { if (open) { open = c; chat0(c); } else chat(c); } }
 $('form').onsubmit = async e => {
-  e.preventDefault(); const t = $('text').value; if (!t || !open) return;
-  const b = e.target.querySelector('button'); b.disabled = true;
-  try { if (!(await post('/type', {pane: open.pane, text: t})).ok) throw 0; $('text').value = ''; } catch (x) { note('Not sure that was sent. Look at the screen before sending it again.'); }
+  e.preventDefault(); const t = $('text').value, mine = open && open.kind === 'chat' ? photos.slice() : []; if (!(t || mine.length) || !open) return;
+  const b = $('send'); b.disabled = true;
+  try {
+    note(mine.some(p => !p.name) ? 'Sending the photo to the computer…' : '');
+    const names = await Promise.all(mine.map(p => p.sent)); if (names.some(n => !n)) { note('A photo did not arrive. Take it out and add it again.'); b.disabled = false; return; }
+    if (!(await post('/type', {pane: open.pane, text: t, photos: names})).ok) throw 0; $('text').value = ''; photos = photos.filter(p => !mine.includes(p)); strip(); note('');
+  } catch (x) { note('Not sure that was sent. Look at the screen before sending it again.'); }
   b.disabled = false;
 };
 list();

@@ -12,6 +12,9 @@ import core
 
 PORT = int(os.environ.get("TERMAN_MIRROR_PORT", 8557))
 DIR = core.STATE / "mirror"
+PHOTOS = core.STATE / "photos"
+PHOTO = re.compile(r"photo-\d{8}-\d{6}-[0-9a-f]{8}\.(jpg|png)")
+KEEP_DAYS = 30
 PAGE = Path(__file__).resolve().parent / "mirror.html"
 KEYS = {"Enter", "Escape", "Up", "Down", "Left", "Right", "Tab", "BTab", "Space", "BSpace", "PPage", "NPage", "C-End", "C-c"}
 ASK_FOR = 120       # seconds a phone waits for Allow
@@ -157,8 +160,40 @@ def scroll(pane, turns):
     return tmux("send-keys", "-t", pane, "-H", *(f"{b:02x}" for b in wheel.encode())).returncode == 0
 
 
-def type_in(pane, text):
+def store(data):
+    """Keep a photo from the phone; its name, or None if it is not a picture. Ours are deleted after KEEP_DAYS."""
+    kind = "jpg" if data[:3] == b"\xff\xd8\xff" else "png" if data[:8] == b"\x89PNG\r\n\x1a\n" else None
+    if not kind:
+        return None
+    PHOTOS.mkdir(parents=True, exist_ok=True)
+    PHOTOS.chmod(0o700)
+    for f in PHOTOS.iterdir():
+        if PHOTO.fullmatch(f.name) and time.time() - f.stat().st_mtime > KEEP_DAYS * 86400:
+            f.unlink()
+    name = f"photo-{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(4)}.{kind}"
+    with open(os.open(PHOTOS / name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
+        f.write(data)
+    return name
+
+
+def attach(pane, name):
+    """Claude Code and agy turn the pasted path of a picture into an attachment. That takes them a moment: wait until it shows."""
+    count = lambda: len(re.findall(r"\[Image #\d+\]|media attached", tmux("capture-pane", "-p", "-t", pane).stdout))
+    before, buf = count(), f"terman-{secrets.token_hex(4)}"
+    if tmux("set-buffer", "-b", buf, "--", str(PHOTOS / name)).returncode or tmux("paste-buffer", "-p", "-d", "-b", buf, "-t", pane).returncode:
+        return False
+    end = time.time() + 5
+    while time.time() < end and count() <= before:
+        time.sleep(0.1)
+    tmux("send-keys", "-t", pane, "Space")      # so the next path or the text does not stick to it
+    time.sleep(0.2)
+    return True
+
+
+def type_in(pane, text, photos=()):
     """Paste as one piece, so several lines stay one message, then Enter."""
+    if not all([attach(pane, p) for p in photos]):
+        return False
     text = re.sub(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]", "", text.replace("\r\n", "\n").replace("\r", "\n"))
     if text:
         buf = f"terman-{secrets.token_hex(4)}"
@@ -221,6 +256,65 @@ class Fit:
                     self.drop(pane)
 
 
+class News:
+    """Tells the phone app when a chat needs you or is done. Looks only while an app waits for it."""
+    def __init__(self):
+        self.boot, self.events, self.n, self.wait, self.asked, self.was = secrets.token_hex(4), [], 0, threading.Condition(), 0, {}
+        threading.Thread(target=self.watch, daemon=True).start()
+
+    def look(self, now, items, here):
+        """One look at the chats. here: you typed at the computer a moment ago, so the phone can stay quiet."""
+        out, was = [], self.was
+        self.was = {}
+        for t in items:
+            if t["kind"] != "chat":
+                continue
+            old, since = was.get(t["pane"], (None, now))
+            state = t["state"]
+            self.was[t["pane"]] = (state, since if state == old else now)
+            if old is None or state == old or here:
+                continue
+            if state == "waiting":
+                out.append(dict(pane=t["pane"], title=t["title"], what="needs you"))
+            elif state == "idle" and old == "busy" and now - since >= 15:      # after a quick turn you are still looking
+                out.append(dict(pane=t["pane"], title=t["title"], what="is done"))
+        return out
+
+    def watch(self):
+        while True:
+            time.sleep(3)
+            if time.time() - self.asked > 20:
+                self.was = {}
+                continue
+            try:
+                mine = {str(h["proc"].pid) for h in list(fit.held.values())}
+                seen = [l.split() for l in tmux("list-clients", "-F", "#{client_pid} #{client_activity}").stdout.splitlines()]
+                new = self.look(time.time(), core.terminals(plain=False), any(p not in mine and time.time() - int(at) < 60 for p, at in seen))
+            except Exception as e:      # one bad look must not end the watching
+                print("terman-mirror: news", repr(e), file=sys.stderr)
+                continue
+            if new:
+                with self.wait:
+                    for e in new:
+                        self.n += 1
+                        self.events.append({**e, "n": self.n})
+                    self.events = self.events[-50:]
+                    self.wait.notify_all()
+
+    def since(self, seq, hold):
+        """What happened after seq ("" the first time: nothing yet), or an empty list after hold seconds."""
+        boot, _, n = str(seq).partition(":")
+        n = int(n) if boot == self.boot and n.isdigit() else self.n
+        end = time.time() + hold
+        with self.wait:
+            while True:
+                self.asked = time.time()
+                new = [e for e in self.events if e["n"] > n]
+                if new or seq == "" or time.time() >= end:
+                    return dict(seq=f"{self.boot}:{self.n}", events=new)
+                self.wait.wait(min(10, max(end - time.time(), 0.01)))
+
+
 # --- the web page -----------------------------------------------------------------------------------------------------
 class Handler(BaseHTTPRequestHandler):
     wbufsize, disable_nagle_algorithm = -1, True       # an answer leaves in one piece, at once
@@ -267,9 +361,16 @@ class Handler(BaseHTTPRequestHandler):
             size = int(self.headers.get("Content-Length", ""))
         except ValueError:
             size = -1
-        if not self.allowed() or self.headers.get("Content-Type") != "application/json" or not 0 <= size <= 100_000:
+        if not self.allowed() or self.headers.get("Content-Type") != ("application/octet-stream" if self.path == "/photo" else "application/json") \
+                or not 0 <= size <= (20_000_000 if self.path == "/photo" else 100_000):
             self.close_connection = True
             return self.reply({"error": "refused"}, 403)
+        if self.path == "/photo":
+            if not self.paired():
+                self.close_connection = True
+                return self.reply({"error": "pair"}, 401)
+            name = store(self.rfile.read(size))
+            return self.reply({"name": name} if name else {"error": "not a picture"}, 200 if name else 400)
         try:
             d = json.loads(self.rfile.read(size) or b"{}")
             assert isinstance(d, dict)
@@ -288,6 +389,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/chats":
             saved = core.load("quota.json", {})
             return self.reply({"chats": chats(), "quota": saved.get("agents", {}) if core.load("settings.json", {}).get("quota", True) else {}})
+        if self.path == "/news":
+            return self.reply(news.since(d.get("seq", ""), min(d["hold"], 300) if type(d.get("hold")) is int else 300))
         pane = d.get("pane")
         if not there(pane):
             return self.reply({"error": "gone"}, 404)
@@ -296,8 +399,10 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/leave":
             fit.release(pane)
             return self.reply({})
-        if self.path == "/type" and isinstance(d.get("text"), str):
-            ok = type_in(pane, d["text"])
+        photos = d.get("photos", [])
+        if self.path == "/type" and isinstance(d.get("text"), str) and isinstance(photos, list) and len(photos) <= 10 \
+                and all(isinstance(p, str) and PHOTO.fullmatch(p) and (PHOTOS / p).is_file() for p in photos):
+            ok = type_in(pane, d["text"], photos)
             touch(pane)
             return self.reply({"ok": ok})
         if self.path == "/scroll" and type(d.get("turns")) is int:
@@ -366,5 +471,5 @@ def certificate():
 
 
 if __name__ == "__main__":
-    fit = Fit()
+    fit, news = Fit(), News()
     Server((os.environ.get("TERMAN_MIRROR_BIND", "0.0.0.0"), PORT), certificate()).serve_forever()

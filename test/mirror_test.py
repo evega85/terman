@@ -49,6 +49,17 @@ try:
     ok(call("/scroll", {"pane": full, "turns": 2})[1]["ok"] and call("/scroll", {"pane": full, "turns": -1})[1]["ok"], "scrolls a full-screen program"); time.sleep(0.4)
     ok(got() == b"\x1b[<64;45;10M" * 2 + b"\x1b[<65;45;10M", f"with turns of the mouse wheel {got()}")
     ok(call("/scroll", {"pane": demo, "turns": 2})[1]["ok"] is False and call("/scroll", {"pane": full, "turns": "2"})[0] == 400, "nothing is sent to a plain terminal")
+    def photo(data, kind="application/octet-stream"):
+        c = http.client.HTTPSConnection("127.0.0.1", PORT, context=ssl._create_unverified_context(), timeout=10); c.request("POST", "/photo", data, {"Content-Type": kind, "Cookie": cookie}); r = c.getresponse(); return r.status, json.loads(r.read())
+    JPG = b"\xff\xd8\xff" + b"x" * 500; st, ph = photo(JPG); f = Path(W) / "photos" / ph.get("name", "x"); ok(st == 200 and f.read_bytes() == JPG and f.stat().st_mode & 0o077 == 0, "keeps a photo, private")
+    ok(photo(b"#!/bin/sh")[0] == 400 and photo(JPG, "text/plain")[0] == 403, "only pictures"); keep, cookie = cookie, ""; ok(photo(JPG)[0] == 401, "and only from a paired phone"); cookie = keep
+    ok(call("/type", {"pane": other, "text": "x", "photos": ["../mirror/key.pem"]})[0] == 400 and call("/type", {"pane": other, "text": "x", "photos": ["photo-20260101-000000-00000000.jpg"]})[0] == 400, "only its own photos can be attached")
+    old = f.with_name("photo-20200101-000000-00000000.jpg"); old.write_bytes(JPG); os.utime(old, (1, 1)); note = f.with_name("notes.txt"); note.write_text("x"); os.utime(note, (1, 1)); photo(JPG); ok(not old.exists() and note.exists() and f.exists(), "clears away its photos after a month, nothing else")
+    ok(call("/type", {"pane": other, "text": "look", "photos": [ph["name"]]})[1]["ok"], "sends a photo"); time.sleep(0.3); o = T("capture-pane", "-p", "-J", "-t", other); ok(f"{f} look" in o, "as its path, then the words")
+    n = mirror.News.__new__(mirror.News); n.was = {}; c = lambda s: [dict(kind="chat", pane="%1", title="T", state=s)]; run = lambda *s: [[e["what"] for e in n.look(t, c(x), h)] for t, x, h in s]
+    ok(run((0, "busy", 0), (20, "idle", 0), (21, "busy", 0), (25, "idle", 0), (26, "busy", 0), (27, "waiting", 0)) == [[], ["is done"], [], [], [], ["needs you"]], "news: done after a long turn, and needs you")
+    n.was = {}; ok(run((0, "busy", 0), (99, "idle", 1), (100, "waiting", 1)) == [[], [], []], "news: quiet while you type at the computer")
+    a = call("/news", {"seq": ""})[1]; t0 = time.time(); b = call("/news", {"seq": a["seq"], "hold": 1})[1]; ok(b == a and 0.8 < time.time() - t0 < 3, "news: waits")
     size = lambda: T("display-message", "-p", "-t", demo, "#{window_width}").strip()
     call("/screen", {"pane": demo, "fit": [48, 40]}); time.sleep(0.6); ok(size() == "48", "Fit makes it as wide as the phone")
     ok(next(t for t in core.terminals(plain=False) if t["name"] == "demo")["shown"], "auto-close sees that it is in use")
@@ -62,7 +73,7 @@ try:
             g.on("pageerror", lambda e: errs.append(str(e))); g.goto(f"https://127.0.0.1:{PORT}/"); g.click("#ask"); g.wait_for_selector("#number:visible"); g.screenshot(path=out / "pair.png")
             ok(g.text_content("#number") == mirror.waiting()["number"], "page: shows the number"); mirror.answer(mirror.waiting()["id"], True)
             g.wait_for_selector(".chat"); g.screenshot(path=out / "list.png"); ok(g.locator(".chat").count() == 3, "page: lists the terminals")
-            g.locator(".chat", has_text="tmp").first.click(); g.locator("#screen", has_text="red-42").wait_for(); g.fill("#text", "ls --color /usr; echo from-phone"); g.click("form button")
+            g.locator(".chat", has_text="tmp").first.click(); g.locator("#screen", has_text="red-42").wait_for(); g.fill("#text", "ls --color /usr; echo from-phone"); g.click("#send")
             g.locator("#screen", has_text=re.compile("from-phone.*from-phone", re.S)).wait_for(); time.sleep(0.6); g.screenshot(path=out / "chat.png")
             ok(int(size()) < 70 and g.evaluate("document.querySelector('#wrap').scrollWidth<=document.querySelector('#wrap').clientWidth+2"), f"page: fits the phone ({size()} letters wide)")
             ok(g.input_value("#text") == "", "page: the box is empty after sending"); g.click("#fit"); time.sleep(1); ok(not T("list-clients").strip(), "page: Fit off is the plain mirror")
