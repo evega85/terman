@@ -17,6 +17,7 @@ KEYS = {"Enter", "Escape", "Up", "Down", "Left", "Right", "Tab", "BTab", "Space"
 ASK_FOR = 120       # seconds a phone waits for Allow
 HISTORY = 300       # lines above the screen
 lock, asking = threading.Lock(), {}
+touched, moved = {}, threading.Condition()       # when something was last typed or scrolled, by pane; wakes those who wait for its screen
 
 
 # --- files shared with the window ---------------------------------------------------------------------------------
@@ -124,6 +125,12 @@ def tmux(*cmd):
     return core.run(*core.TMUX, *cmd)
 
 
+def touch(pane):
+    with moved:
+        touched[pane] = time.time()
+        moved.notify_all()
+
+
 def there(pane):
     """A tmux pane id is never used twice, so a message cannot land in another chat."""
     return bool(re.fullmatch(r"%\d+", str(pane))) and pane in tmux("list-panes", "-a", "-F", "#{pane_id}").stdout.split()
@@ -133,8 +140,8 @@ def screen(pane):
     head = tmux("display-message", "-p", "-t", pane, "#{pane_width} #{cursor_x} #{cursor_y} #{pane_height} #{cursor_flag} #{alternate_on}").stdout.split()
     if len(head) != 6:
         return None
-    text = tmux("capture-pane", "-e", "-p", "-S", f"-{HISTORY}", "-t", pane).stdout
     w, x, y, h, on, full = map(int, head)
+    text = tmux("capture-pane", "-e", "-p", *([] if full else ["-S", f"-{HISTORY}"]), "-t", pane).stdout
     return dict(width=w, full=bool(full), x=x, up=h - 1 - y if on else -1, text=text)
 
 
@@ -216,6 +223,7 @@ class Fit:
 
 # --- the web page -----------------------------------------------------------------------------------------------------
 class Handler(BaseHTTPRequestHandler):
+    wbufsize, disable_nagle_algorithm = -1, True       # an answer leaves in one piece, at once
     protocol_version = "HTTP/1.1"
     server_version, sys_version = "TerMan", ""
 
@@ -231,6 +239,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header(k, v)
         self.end_headers()
         self.wfile.write(body)
+        self.wfile.flush()
 
     def allowed(self):
         """Own network only, and never a request another web page made: those carry its name in Origin, or a name instead of an address in Host."""
@@ -288,11 +297,17 @@ class Handler(BaseHTTPRequestHandler):
             fit.release(pane)
             return self.reply({})
         if self.path == "/type" and isinstance(d.get("text"), str):
-            return self.reply({"ok": type_in(pane, d["text"])})
+            ok = type_in(pane, d["text"])
+            touch(pane)
+            return self.reply({"ok": ok})
         if self.path == "/scroll" and type(d.get("turns")) is int:
-            return self.reply({"ok": scroll(pane, d["turns"])})
+            ok = scroll(pane, d["turns"])
+            touch(pane)
+            return self.reply({"ok": ok})
         if self.path == "/key" and d.get("key") in KEYS:
-            return self.reply({"ok": tmux("send-keys", "-t", pane, d["key"]).returncode == 0})
+            ok = tmux("send-keys", "-t", pane, d["key"]).returncode == 0
+            touch(pane)
+            return self.reply({"ok": ok})
         self.reply({"error": "bad request"}, 400)
 
     def screen(self, pane, d):
@@ -310,7 +325,9 @@ class Handler(BaseHTTPRequestHandler):
             tag = hashlib.sha256(json.dumps(s).encode()).hexdigest()[:16]
             if tag != d.get("tag") or time.time() > end:
                 return self.reply({**s, "tag": tag} if tag != d.get("tag") else {"tag": tag})
-            time.sleep(0.35)
+            with moved:       # quick looks just after you did something, otherwise a few a second
+                fresh = time.time() - touched.get(pane, 0) < 1.5
+                moved.wait(0.03 if fresh else 0.3)
 
 
 class Server(ThreadingHTTPServer):
