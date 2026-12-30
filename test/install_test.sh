@@ -9,6 +9,7 @@ ok() { if [ "$1" = 0 ]; then echo "ok   $2"; else echo "FAIL $2"; bad=1; fi; }
 for i in 1 2; do for a in "" marks shell; do in_home "$d/install.sh" $a > "$R/out" 2>&1; ok $? "install.sh $a, run $i"; done; done
 h="$R/home"; grep -q "Exec=\"$d/terman.py\"" "$h/.local/share/applications/terman.desktop"; ok $? "start menu entry"
 grep -q "enable --now terman-autoclose.timer" "$R/log"; ok $? "auto-close check started"
+[ -f "$R/home/.config/systemd/user/terman-mirror.service" ] && ! grep -q "enable.*terman-mirror" "$R/log"; ok $? "the phone mirror is there, and off"
 [ "$(grep -c TerMan "$h/.bashrc")$(grep -c TerMan "$h/.tmux.conf")" = 11 ]; ok $? "one line each in .bashrc and .tmux.conf after two runs"
 [ "$(jq '.hooks.Stop | length' "$h/.claude/settings.json")" = 2 ] && grep -q mine.sh "$h/.claude/settings.json"; ok $? "your own hooks stay"
 /usr/bin/tmux -L termaninst -f "$h/.tmux.conf" new-session -d "sleep 5"; [ "$(/usr/bin/tmux -L termaninst show -gv set-titles)" = on ]; ok $? "tmux reads the added line"; /usr/bin/tmux -L termaninst kill-server

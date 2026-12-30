@@ -1,6 +1,8 @@
 # TerMan: notes for working on it
 Public-bound project: no names, clients, private paths or real chat titles in code, docs, pictures or commits.
 - `core.py`: everything without a window. `terman.py`: the window. `autoclose.py`: run every minute by a timer.
+- `quota.py`: what is left of each plan; never read a sign-in or token for it. `mirror.py` + `mirror.html`: the phone page, its own service, off until
+  turned on. It types in terminals, so every new address in it needs the pairing check, and the page shows text only with `textContent`.
 - Tests: see README. They can all run at the same time (`test/run.sh` with a different folder each). Never test on the live desktop or the default tmux.
 - `test/pictures.py` makes the README's pictures (`TERMAN_TEST=$PWD/test/pictures.py test/run.sh <folder>`).
 - Window tests start themselves again inside `test/hidden-test`: private runtime folder, throwaway home, memory and time limit, everything stopped at the end. Do not start `kwin_wayland` by hand: with the real runtime folder, KDE helpers crash and can unmount the document portal.

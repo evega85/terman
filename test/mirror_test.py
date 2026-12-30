@@ -1,0 +1,67 @@
+# the phone mirror over its real https, with its own tmux and port. With a folder as argument and playwright installed: also the page, with pictures
+import http.client, json, os, re, ssl, subprocess, sys, tempfile, time
+from pathlib import Path
+HERE = Path(__file__).resolve().parent.parent; sys.path.insert(0, str(HERE)); W = tempfile.mkdtemp(); PORT = 20000 + os.getpid() % 20000; L = f"terman-mirror-{os.getpid()}"
+os.environ.update(TERMAN_STATE=W, TERMAN_TMUX=f"tmux -L {L}", TERMAN_MIRROR_PORT=str(PORT), TERMAN_MIRROR_BIND="127.0.0.1"); os.environ.pop("TMUX", None)
+import mirror, core
+bad = 0
+def ok(c, what):
+    global bad
+    bad += not c; print("ok  " if c else "FAIL", what, flush=True)
+T = lambda *a: subprocess.run(["tmux", "-L", L, *a], capture_output=True, text=True).stdout
+cookie = ""
+def call(path, data=None, method="POST", **head):
+    c = http.client.HTTPSConnection("127.0.0.1", PORT, context=ssl._create_unverified_context(), timeout=25)
+    h = {"Content-Type": "application/json", "Cookie": cookie, **{k.replace("_", "-"): v for k, v in head.items()}}
+    c.request(method, path, json.dumps(data or {}) if method == "POST" else None, h); r = c.getresponse(); b = r.read(); c.close()
+    return r.status, json.loads(b) if r.getheader("Content-Type") == "application/json" else b, r.getheader("Set-Cookie")
+subprocess.run(["tmux", "-L", L, "-f", "/dev/null", "new-session", "-d", "-s", "demo", "-x", "120", "-y", "30", "-c", "/tmp", "bash --norc"], check=True)
+T("new-session", "-d", "-s", "other", "-x", "120", "-y", "30", "cat"); T("set", "-g", "window-size", "latest")
+srv = subprocess.Popen([sys.executable, "-B", str(HERE / "mirror.py")])
+try:
+    for _ in range(50):
+        try: call("/", method="GET"); break
+        except OSError: time.sleep(0.1)
+    ok(b"<title>TerMan" in call("/", method="GET")[1], "the page opens")
+    ok(call("/chats")[0] == 401 and call("/type", {"pane": "%0", "text": "x"})[0] == 401, "a phone that is not paired sees and types nothing")
+    ok(call("/chats", Origin="https://evil.example")[0] == 403 and call("/", method="GET", Host="evil.example")[0] == 403, "requests from other web pages are refused")
+    ok(call("/ask", Content_Type="text/plain")[0] == 403, "plain form posts are refused")
+    a = call("/ask", User_Agent="Mozilla/5.0 (Linux; Android 16; Pixel 8a) Chrome")[1]; w = mirror.waiting()
+    ok(w and w["number"] == a["number"] and w["name"] == "Android 16; Pixel 8a", "the window sees who asks, with the same number")
+    ok(call("/ask")[0] == 429, "one question at a time"); ok(call("/allowed", {"id": a["id"]})[1]["state"] == "wait", "waits for Allow")
+    ok(call("/allowed", {"id": "0" * 32})[1]["state"] == "no", "a wrong id gets nothing")
+    mirror.answer(a["id"], False); r = call("/allowed", {"id": a["id"]}); ok(r[1]["state"] == "no" and not r[2] and not mirror.phones(), "not allowed: no key")
+    a = call("/ask")[1]; mirror.answer(a["id"], True); r = call("/allowed", {"id": a["id"]}); cookie = (r[2] or "").split(";")[0]
+    ok(r[1]["state"] == "yes" and all(x in r[2] for x in ("Secure", "HttpOnly", "SameSite=Strict")), "allowed: the phone gets its key")
+    ok(call("/allowed", {"id": a["id"]})[1]["state"] == "no", "the key is given once"); ok(cookie.split("=")[1] not in (Path(W) / "mirror/phones.json").read_text(), "only its hash is kept")
+    ok(all(f.stat().st_mode & 0o077 == 0 for f in [Path(W) / "mirror", *(Path(W) / "mirror").iterdir()]), "its files are private")
+    cs = call("/chats")[1]["chats"]; ok({c["folder"] for c in cs} >= {"tmp"} and len(cs) == 2, "lists the terminals")
+    ids = dict(l.split() for l in T("list-panes", "-a", "-F", "#{session_name} #{pane_id}").splitlines()); demo, other = ids["demo"], ids["other"]
+    s = call("/screen", {"pane": demo})[1]; ok(s["width"] == 120 and s["text"], "shows the screen")
+    ok(call("/type", {"pane": demo, "text": "printf '\\033[31mred-%s\\033[0m\\n' $((40+2))"})[1]["ok"], "types a line"); t0 = time.time(); s2 = call("/screen", {"pane": demo, "tag": s["tag"]})[1]
+    time.sleep(0.5); s2 = call("/screen", {"pane": demo})[1]; ok("red-42" in s2["text"] and "\x1b[31m" in s2["text"], "and it ran, with its colours"); ok(time.time() - t0 < 5, "a change shows at once")
+    call("/type", {"pane": other, "text": "one\ntwo; $(x) \x1b[31m`y`"}); time.sleep(0.4); o = T("capture-pane", "-p", "-t", other); ok("one" in o and "two; $(x) [31m`y`" in o, "several lines and odd signs arrive as typed, control codes do not")
+    ok("one" not in T("capture-pane", "-p", "-t", demo), "only in that terminal")
+    ok(call("/key", {"pane": demo, "key": "C-c"})[0] == 200 and call("/key", {"pane": demo, "key": "kill-server"})[0] == 400, "only the keys on its list")
+    ok(call("/type", {"pane": "demo", "text": "x"})[0] == 404 and call("/type", {"pane": "%99", "text": "x"})[0] == 404, "an unknown terminal is refused")
+    size = lambda: T("display-message", "-p", "-t", demo, "#{window_width}").strip()
+    call("/screen", {"pane": demo, "fit": [48, 40]}); time.sleep(0.6); ok(size() == "48", "Fit makes it as wide as the phone")
+    ok(next(t for t in core.terminals(plain=False) if t["name"] == "demo")["shown"], "auto-close sees that it is in use")
+    call("/leave", {"pane": demo}); time.sleep(0.6); ok(not T("list-clients").strip(), "leaving lets go of it")
+    if len(sys.argv) > 1:
+        from playwright.sync_api import sync_playwright
+        out = Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True); mirror.forget()
+        ok(call("/chats")[0] == 401, "Forget phones locks a phone out at once")
+        with sync_playwright() as p:
+            b = p.chromium.launch(); x = b.new_context(ignore_https_errors=True, viewport={"width": 412, "height": 840}, device_scale_factor=2, has_touch=True, is_mobile=True); g = x.new_page(); errs = []
+            g.on("pageerror", lambda e: errs.append(str(e))); g.goto(f"https://127.0.0.1:{PORT}/"); g.click("#ask"); g.wait_for_selector("#number:visible"); g.screenshot(path=out / "pair.png")
+            ok(g.text_content("#number") == mirror.waiting()["number"], "page: shows the number"); mirror.answer(mirror.waiting()["id"], True)
+            g.wait_for_selector(".chat"); g.screenshot(path=out / "list.png"); ok(g.locator(".chat").count() == 2, "page: lists the terminals")
+            g.locator(".chat", has_text="tmp").first.click(); g.locator("#screen", has_text="red-42").wait_for(); g.fill("#text", "ls --color /usr; echo from-phone"); g.click("form button")
+            g.locator("#screen", has_text=re.compile("from-phone.*from-phone", re.S)).wait_for(); time.sleep(0.6); g.screenshot(path=out / "chat.png")
+            ok(int(size()) < 70 and g.evaluate("document.querySelector('#wrap').scrollWidth<=document.querySelector('#wrap').clientWidth+2"), f"page: fits the phone ({size()} letters wide)")
+            ok(g.input_value("#text") == "", "page: the box is empty after sending"); g.click("#fit"); time.sleep(1); ok(not T("list-clients").strip(), "page: Fit off is the plain mirror")
+            g.go_back(); g.wait_for_selector(".chat"); ok(not errs, f"page: no errors {errs}"); b.close()
+finally:
+    srv.terminate(); srv.wait(5); T("kill-server")
+print("MIRROR FAILED" if bad else "MIRROR PASS"); sys.exit(bool(bad))

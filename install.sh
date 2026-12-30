@@ -56,6 +56,18 @@ AccuracySec=10s
 [Install]
 WantedBy=timers.target
 UNIT
+      cat > "$units/terman-mirror.service" <<UNIT
+[Unit]
+Description=TerMan: your chats on your phone (turn it on or off in TerMan)
+
+[Service]
+ExecStart=/usr/bin/env python3 -B "$d/mirror.py"
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
+UNIT
       systemctl --user daemon-reload && systemctl --user enable --now terman-autoclose.timer || echo "Auto-close could not be set up; the rest works."
     fi
     echo "TerMan is in your start menu." ;;
@@ -63,8 +75,8 @@ UNIT
     addline ~/.tmux.conf "$tmuxline"; python3 -B "$d/marks/agent-mark-setup.py" ;;
   shell) addline ~/.bashrc "$shellline"; echo "Open a new terminal for it to start working." ;;
   remove)
-    ! command -v systemctl >/dev/null || systemctl --user disable --now terman-autoclose.timer 2>/dev/null || true
-    rm -f "$units/terman-autoclose.service" "$units/terman-autoclose.timer" "$apps/terman.desktop"; menu
+    ! command -v systemctl >/dev/null || systemctl --user disable --now terman-autoclose.timer terman-mirror.service 2>/dev/null || true
+    rm -f "$units/terman-autoclose.service" "$units/terman-autoclose.timer" "$units/terman-mirror.service" "$apps/terman.desktop"; menu
     python3 -B "$d/marks/agent-mark-setup.py" off
     dropline ~/.tmux.conf "$tmuxline"; dropline ~/.bashrc "$shellline"; echo "TerMan is removed. You can delete this folder." ;;
   *) sed -n '2,6p' "$0"; exit 1 ;;

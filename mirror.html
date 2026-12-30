@@ -1,0 +1,145 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
+<title>TerMan</title><meta name="theme-color" content="#15171b"><style>
+*{box-sizing:border-box}html,body{margin:0;height:100%}body{background:#15171b;color:#e6e8eb;font:16px system-ui,sans-serif;display:flex;flex-direction:column;height:100dvh}
+header{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #2a2e35}h1{font-size:17px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+button{font:inherit;color:inherit;background:#252931;border:1px solid #3a3f48;border-radius:8px;padding:9px 12px;min-height:44px}button:active{background:#39404b}
+button.on,button.main{background:#2f81f7;border-color:#2f81f7;color:#fff}main{flex:1;overflow:auto;min-height:0}[hidden]{display:none!important}
+.chat{display:flex;gap:12px;align-items:center;width:calc(100% - 24px);margin:10px 12px 0;text-align:left;padding:12px 14px}.chat div{min-width:0;flex:1}.chat b,.chat small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+small,.dim{color:#9aa1ab}.dot{flex:none;width:12px;height:12px;border-radius:6px;background:#8a8f98}.dot.idle{background:#3fb950}.dot.busy{background:#d4a72c}.dot.waiting{background:#f85149}
+#quota{display:flex;flex-wrap:wrap;gap:4px 16px;padding:12px 16px 0}#pair{padding:32px 24px;text-align:center}#number{font-size:52px;font-weight:600;letter-spacing:6px;margin:20px}
+#wrap{flex:1;overflow:auto;min-height:0;padding:6px 8px;overscroll-behavior:contain}#screen{margin:0;font-family:"Roboto Mono","DejaVu Sans Mono",Menlo,monospace;line-height:1.25;white-space:pre;width:max-content}
+#screen u.cur{background:#e6e8eb;color:#15171b;text-decoration:none}#keys{display:flex;gap:6px;overflow-x:auto;padding:8px 8px 0;border-top:1px solid #2a2e35}#keys button{flex:none;padding:6px 13px}
+form{display:flex;gap:8px;padding:8px}textarea{flex:1;font:inherit;color:inherit;background:#0f1114;border:1px solid #3a3f48;border-radius:8px;padding:10px;resize:none;height:46px;max-height:140px}
+#note{padding:0 14px;color:#f0b429;font-size:14px}
+</style></head><body>
+<header><button id="back" hidden aria-label="Back to the list">‹</button><h1 id="title">TerMan</h1><span id="tools" hidden><button id="fit" title="Make this chat as wide as the phone">Fit</button>
+<button id="less" aria-label="Smaller text">A−</button> <button id="more" aria-label="Larger text">A+</button></span></header>
+<p id="note" role="status" hidden></p>
+<main id="pair" hidden><p id="pairtext">This phone is not connected to TerMan yet.</p><div id="number" hidden></div><button id="ask" class="main">Connect this phone</button></main>
+<main id="list" hidden><div id="quota"></div><div id="chats"></div></main>
+<div id="wrap" hidden><pre id="screen"></pre></div>
+<div id="keys" hidden></div><form id="form" hidden><textarea id="text" rows="1" placeholder="Type here" autocomplete="off"></textarea><button class="main">Send</button></form>
+<script>
+const $ = id => document.getElementById(id), sleep = ms => new Promise(r => setTimeout(r, ms));
+let open = null, round = 0, size = +localStorage.size || 11, fitOn = localStorage.fit !== '0';
+const note = t => { $('note').textContent = t; $('note').hidden = !t; };
+async function post(path, data, signal) {
+  const r = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data || {}), signal});
+  if (r.status === 401) { view('pair'); throw 'pair'; }
+  const d = await r.json(); if (!r.ok) throw d.error; return d;
+}
+function view(v) {
+  $('pair').hidden = v !== 'pair'; $('list').hidden = v !== 'list';
+  for (const id of ['wrap', 'keys', 'form', 'back', 'tools']) $(id).hidden = v !== 'chat';
+  if (v !== 'chat') { $('title').textContent = 'TerMan'; open = null; }
+  round++; note('');
+}
+// --- pairing
+$('ask').onclick = async () => {
+  $('ask').disabled = true;
+  try {
+    const a = await post('/ask'); $('number').textContent = a.number; $('number').hidden = false;
+    $('pairtext').textContent = 'On the computer, open TerMan and press Allow if it shows this number.';
+    for (;;) { await sleep(1500); const s = (await post('/allowed', {id: a.id})).state; if (s === 'yes') { list(); break; } if (s === 'no') throw 'no'; }
+  } catch (e) { $('pairtext').textContent = e === 'busy' ? 'Another device is asking right now. Try again in two minutes.' : 'Not connected. Try again.'; }
+  $('number').hidden = true; $('ask').disabled = false;
+};
+// --- the list
+const word = c => c.state === 'waiting' ? 'waiting for your answer' : c.busy ? 'working now' : c.state === 'shell' ? 'background job running' : c.kind === 'chat' ? 'ready' : 'terminal';
+async function list() {
+  view('list'); const me = round;
+  while (me === round) {
+    if (!document.hidden) try {
+      const d = await post('/chats'); if (me !== round) return; note('');
+      $('chats').replaceChildren(...d.chats.map(c => {
+        const b = document.createElement('button'), dot = document.createElement('span'), box = document.createElement('div'), t = document.createElement('b'), s = document.createElement('small');
+        b.className = 'chat'; dot.className = 'dot ' + (c.state === 'waiting' ? 'waiting' : c.busy ? 'busy' : c.kind === 'chat' ? 'idle' : ''); t.textContent = c.title;
+        s.textContent = [word(c), c.folder, c.shown ? 'on screen' : 'hidden', c.unsent && 'has an unsent message'].filter(Boolean).join('  ·  ');
+        box.append(t, s); b.append(dot, box); b.onclick = () => chat(c); return b; }));
+      if (!d.chats.length) $('chats').textContent = 'No chats are open.';
+      $('quota').replaceChildren(...Object.entries(d.quota).map(([k, a]) => {
+        const s = document.createElement('small'), now = Date.now() / 1000, own = a.parts.filter(p => k !== 'agy' || (p.group || '').includes('Gemini'));
+        s.textContent = `${{claude: 'Claude', codex: 'Codex'}[k] || k} ${Math.round(Math.min(...own.map(p => p.resets && p.resets <= now ? 100 : p.left)))}% left`; return s; }));
+    } catch (e) { if (e === 'pair') return; note('No connection to the computer. Trying again…'); }
+    await sleep(3000);
+  }
+}
+// --- one chat: the screen with its colours
+const base = ['#3b4048', '#f85149', '#3fb950', '#d4a72c', '#58a6ff', '#bc8cff', '#39c5cf', '#c9d1d9', '#8a8f98', '#ff7b72', '#56d364', '#e3b341', '#79c0ff', '#d2a8ff', '#56d4dd', '#ffffff'];
+const color = n => n < 16 ? base[n] : n > 231 ? `rgb(${Array(3).fill(8 + (n - 232) * 10)})` : `rgb(${[36, 6, 1].map(d => { const v = Math.floor((n - 16) / d) % 6; return v ? 55 + v * 40 : 0; })})`;
+function sgr(st, codes) {
+  const c = codes.split(/[;:]/).map(x => x === '' ? 0 : +x);
+  for (let i = 0; i < c.length; i++) {
+    const n = c[i], side = n === 38 || (n >= 30 && n < 38) || (n >= 90 && n < 98) || n === 39 ? 'fg' : 'bg';
+    if (n === 0) for (const k in st) delete st[k];
+    else if (n === 1) st.b = 1; else if (n === 2) st.dim = 1; else if (n === 3) st.i = 1; else if (n === 4) { if (codes === '4:0') delete st.u; else st.u = 1; if (codes.startsWith('4:')) return; } else if (n === 7) st.inv = 1; else if (n === 9) st.s = 1;
+    else if (n === 22) { delete st.b; delete st.dim; } else if (n === 23) delete st.i; else if (n === 24) delete st.u; else if (n === 27) delete st.inv; else if (n === 29) delete st.s;
+    else if (n === 38 || n === 48 || n === 58) { let v; if (c[i + 1] === 5) { v = color(c[i + 2]); i += 2; } else if (c[i + 1] === 2) { v = `rgb(${c.slice(i + 2, i + 5)})`; i += 4; } if (n !== 58) st[side] = v; }
+    else if (n === 39 || n === 49) delete st[side];
+    else if (n >= 30 && n < 38) st.fg = base[n - 30]; else if (n >= 90 && n < 98) st.fg = base[n - 82]; else if (n >= 40 && n < 48) st.bg = base[n - 40]; else if (n >= 100 && n < 108) st.bg = base[n - 92];
+  }
+}
+function draw(d) {
+  const out = document.createDocumentFragment(), lines = d.text.replace(/\n$/, '').split('\n'), curLine = d.up < 0 ? -1 : lines.length - 1 - d.up, st = {};
+  lines.forEach((l, y) => {
+    let x = 0; l = l.replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, '').replace(/\x1b[()][A-Z0-9]|[\x0e\x0f]/g, '');
+    const put = t => { if (!t) return; const s = document.createElement('span'), fg = st.fg || '#e6e8eb', bg = st.bg || '';
+      s.textContent = t; s.style.color = st.inv ? bg || '#15171b' : fg; if (st.inv || bg) s.style.background = st.inv ? fg : bg;
+      if (st.b) s.style.fontWeight = 700; if (st.dim) s.style.opacity = .6; if (st.i) s.style.fontStyle = 'italic'; if (st.u || st.s) s.style.textDecoration = st.s ? 'line-through' : 'underline'; out.append(s); };
+    const cursor = t => { const u = document.createElement('u'); u.className = 'cur'; u.textContent = t; out.append(u); };
+    for (const part of l.split(/(\x1b\[[0-9;:]*m)/)) {
+      if (part.startsWith('\x1b[')) { sgr(st, part.slice(2, -1)); continue; }
+      const chars = [...part];
+      if (y === curLine && d.x >= x && d.x < x + chars.length) { put(chars.slice(0, d.x - x).join('')); cursor(chars[d.x - x]); put(chars.slice(d.x - x + 1).join('')); } else put(part);
+      x += chars.length;
+    }
+    if (y === curLine && d.x >= x) { put(' '.repeat(d.x - x)); cursor(' '); }
+    out.append('\n');
+  });
+  const w = $('wrap'), down = w.scrollHeight - w.scrollTop - w.clientHeight < 60;
+  $('screen').replaceChildren(out); if (down) w.scrollTop = w.scrollHeight;
+}
+function room() {       // how many letters fit on this phone
+  const s = document.createElement('span'); s.textContent = 'M'.repeat(50); s.style.visibility = 'hidden'; $('screen').append(s);
+  const r = s.getBoundingClientRect(), high = parseFloat(getComputedStyle($('screen')).lineHeight); s.remove();
+  return [Math.floor(($('wrap').clientWidth - 18) / (r.width / 50)), Math.max(Math.floor(($('wrap').clientHeight - 14) / high), 20)];
+}
+let cut = null, shape = null;
+function look() { $('screen').style.fontSize = size + 'px'; $('fit').classList.toggle('on', fitOn); shape = null; cut && cut.abort(); }
+async function chat(c) {
+  view('chat'); open = c; $('title').textContent = c.title; $('screen').replaceChildren(); look();
+  const me = round; let tag = '', first = true;
+  while (me === round) {
+    if (document.hidden) { await sleep(500); continue; }
+    cut = new AbortController();
+    try {
+      if (fitOn && !shape) shape = room();
+      const d = await post('/screen', {pane: c.pane, tag, fit: fitOn ? shape : null}, cut.signal); if (me !== round) return;
+      note(''); tag = d.tag; if (d.text !== undefined) draw(d); if (first) { $('wrap').scrollTop = $('wrap').scrollHeight; first = false; }
+    } catch (e) {
+      if (me !== round || e === 'pair') return;
+      if (e === 'gone') { list(); note('That chat was closed.'); return; }
+      if (e.name !== 'AbortError') { note('No connection to the computer. Trying again…'); await sleep(2000); }
+    }
+  }
+}
+function leave() { const c = open; list(); cut && cut.abort(); if (c) post('/leave', {pane: c.pane}).catch(() => {}); }
+$('back').onclick = () => history.state ? history.back() : leave();
+const chat0 = chat; chat = c => { history.pushState({chat: 1}, ''); return chat0(c); };
+onpopstate = () => { if (open) leave(); };
+$('less').onclick = () => { size = Math.max(size - 1, 5); localStorage.size = size; look(); };
+$('more').onclick = () => { size = Math.min(size + 1, 24); localStorage.size = size; look(); };
+$('fit').onclick = () => { fitOn = !fitOn; localStorage.fit = fitOn ? 1 : 0; look(); };
+let turned; const wide = () => innerWidth; let was = wide(); onresize = () => { if (wide() !== was) { was = wide(); clearTimeout(turned); turned = setTimeout(look, 300); } };
+for (const [name, key] of [['Esc', 'Escape'], ['↑', 'Up'], ['↓', 'Down'], ['Enter', 'Enter'], ['Tab', 'Tab'], ['⇧Tab', 'BTab'], ['←', 'Left'], ['→', 'Right'], ['Space', 'Space'], ['⌫', 'BSpace'], ['PgUp', 'PPage'], ['PgDn', 'NPage'], ['Ctrl C', 'C-c']]) {
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = name; b.onmousedown = e => e.preventDefault();
+  b.onclick = () => post('/key', {pane: open.pane, key}).catch(() => note('Not sent.')); $('keys').append(b);
+}
+$('form').onsubmit = async e => {
+  e.preventDefault(); const t = $('text').value; if (!t || !open) return;
+  const b = e.target.querySelector('button'); b.disabled = true;
+  try { if (!(await post('/type', {pane: open.pane, text: t})).ok) throw 0; $('text').value = ''; } catch (x) { note('Not sure that was sent. Look at the screen before sending it again.'); }
+  b.disabled = false;
+};
+list();
+</script></body></html>

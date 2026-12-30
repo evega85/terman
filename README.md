@@ -10,6 +10,8 @@ A small terminal manager for Linux, made for people who run many AI coding chats
 - **Close and Reopen:** a closed chat can be opened again where you left off.
 - **Compact:** has an idle chat shorten its own history.
 - **Auto-close (off at first):** closes hidden chats that have been idle for a time you choose, or sooner when memory runs low. Never one that is on screen, working, waiting for you, has an unsent message, or is set to Keep open.
+- **On your phone (off at first):** see your chats on your phone and type in them, see below.
+- **Quota left:** how much of your Claude Code, Codex and agy plans is left, and when it resets.
 - **Your terminal program:** Warp, WezTerm, Konsole or Kitty. New terminal > Open in.
 - **Marks in tab names (optional):** ⏳ working, ✅ done, 🔴 needs you, 🔵 done but background work still runs. With a sound if you like.
 
@@ -39,6 +41,17 @@ If some of those hold projects themselves, name them under `groups` in `~/.local
 "projects": "/home/you/Projects", "groups": ["Tools"]
 ```
 
+## On your phone
+Press the phone button, turn on Phone mirror, and open the address it shows on your phone, on the same Wi-Fi. The browser warns the first
+time, because the page has its own certificate. Press Connect on the phone, and Allow in TerMan if both show the same number.
+
+You see the live screen of every chat and terminal that runs in tmux, with a box to type in and keys like Esc and the arrows. **Fit** makes
+the chat as wide as the phone while you look at it, also on the computer; it goes back when you leave it or type at the computer.
+
+- A phone you allow can do everything you can do in those terminals. Lost it? Phone button > Forget phones.
+- Only devices on your own network can reach it, over https. It does not go through anyone's server, so it does not work away from home.
+- With a firewall, open TCP port 8557 for your own network. For ufw: `sudo ufw allow from 192.168.1.0/24 to any port 8557 proto tcp` (with your network's numbers).
+
 ## Known limits
 - Made and tested on KDE Plasma 6 with Wayland. On other desktops, Go to picks the right tab but may not bring its window to the front.
 - Terminals started without tmux can be listed, gone to and closed, but not hidden.
@@ -48,7 +61,9 @@ If some of those hold projects themselves, name them under `groups` in `~/.local
 - English only for now.
 - Shared as is. Bug reports are welcome, but answers may be slow.
 
-Nothing leaves your computer: TerMan only talks to tmux, your terminal program and your desktop.
+TerMan itself sends nothing to the internet: it talks to tmux, your terminal program and your desktop, and to your phone if you turn that on.
+For Quota left it runs `claude /usage` and `agy usage` every ten minutes while the window is open; those ask Anthropic and Google, as the
+programs always do. Turn it off with `"quota": false` in `~/.local/state/terman/settings.json`.
 It is not made by or connected to Anthropic, Google or the makers of the terminal programs.
 
 ## Tests
@@ -56,6 +71,8 @@ They use stand-in chats, their own tmux and a hidden desktop (`test/hidden-test`
 ```
 test/run.sh /tmp/terman-test        # the window
 python3 test/auto_test.py           # auto-close rules
+python3 test/quota_test.py          # quota figures
+python3 test/mirror_test.py         # phone mirror; with a folder and Playwright also its page
 python3 test/agent_mark_test.py     # tab marks
 python3 test/opencode_mark_test.py  # tab marks in the real OpenCode
 test/install_test.sh                # installer, in a throwaway home

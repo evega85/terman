@@ -9,7 +9,7 @@ fake = [chat(1, "Checkout page: card fields", "Shop", .62, busy=True, state="bus
 def go():
     win.timer.stop()
     if win.busy_listing: return QTimer.singleShot(200, go)      # a listing under way would bring the test's own rows back
-    win.on_listed((fake, (9.4 * G, 33.3 * G))); win.b_auto.setText("Auto-close: 2 h"); QTimer.singleShot(700, shoot)      # the old rows go first
+    win.on_listed((fake, (9.4 * G, 33.3 * G))); win.on_quota({k: {"at": now, "parts": [dict(name="5 hours", left=l, resets=now + r)]} for k, l, r in (("claude", 62, 7000), ("codex", 91, 12000), ("agy", 18, 4000))}); win.b_auto.setText("Auto-close: 2 h"); QTimer.singleShot(700, shoot)      # the old rows go first
 def shoot():
     assert set(win.rows) == {t["key"] for t in fake}
     win.grab().save(f"{W}/window.png")

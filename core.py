@@ -28,6 +28,12 @@ def run(*cmd, env=None, timeout=10):
         return subprocess.CompletedProcess(cmd, 1, "", "")
 
 
+def clock(t):
+    """6:22 PM, whatever the language settings make of AM and PM (Canadian English says "p")."""
+    d = time.localtime(t)
+    return f"{d.tm_hour % 12 or 12}:{d.tm_min:02} {'AM' if d.tm_hour < 12 else 'PM'}"
+
+
 # --- processes and memory ---------------------------------------------------------------------------------------
 def proc_table():
     """{pid: (parent, name, start time)}"""
@@ -327,7 +333,7 @@ def unsent(name):
 
 
 def terminals(plain=True):
-    """Everything open, as dicts: key kind agent name title folder pid start shown busy unsent mem used sid state since keep.
+    """Everything open, as dicts: key pane (its tmux id) kind agent name title folder pid start shown busy unsent mem used sid state since keep.
     kind chat is Claude or agy in tmux (agent says which). state is the agent's own word: idle, busy, shell (a background job runs), waiting (a question is on screen).
     since is when that began; keep is the Keep open pin. plain=False leaves out the plain tabs of Warp and WezTerm."""
     table, out = proc_table(), []
@@ -349,7 +355,7 @@ def terminals(plain=True):
             info, typed = claude_info(chat, table[chat][2]), unsent(name)
         cmd = next((table[p][1] for p in pids if table[p][1] not in SHELLS), None)      # also a program inside a script
         title = (info.get("name") or f[10].lstrip("✳ ").strip() or name) if chat else (f"Running {cmd}" if cmd else "Plain terminal")
-        out.append(dict(key=f"t:{name}", kind="chat" if chat else "shell", agent=agent, name=name, title=title, folder=f[5], pid=chat or int(f[3]),
+        out.append(dict(key=f"t:{name}", pane=f[4], kind="chat" if chat else "shell", agent=agent, name=name, title=title, folder=f[5], pid=chat or int(f[3]),
                         start=table[chat or int(f[3])][2], shown=f[1] != "0", busy=(info.get("status") == "busy") if chat else bool(cmd),
                         unsent=typed, mem=memory(pids), used=int(f[2]), sid=info.get("sessionId", ""),
                         state=info.get("status", ""), since=info.get("statusUpdatedAt", 0) / 1000, keep=f[7] == "1"))
@@ -549,14 +555,19 @@ def pin(t, on):
     return run(*TMUX, "set-option", "-t", f"={t['name']}:", "@keep", "1" if on else "0").returncode == 0
 
 
-def compact(t):
-    """Have the chat shorten its own history (/compact). True, or why not. Looks again first: only an idle chat with an empty box."""
+def send(t, command):
+    """Type a / command in a chat. True, or why not. Looks again first: only an idle chat with an empty box."""
     now = next((x for x in terminals(plain=False) if (x["key"], x["pid"], x["start"]) == (t["key"], t["pid"], t["start"])), None)
     if not now or now["state"] != "idle" or now["unsent"]:
-        return f"Not compacted: “{t['title']}” is busy or has an unsent message."
-    run(*TMUX, "send-keys", "-t", f"={t['name']}:", "-l", "/compact")
+        return f"Nothing sent: “{t['title']}” is busy or has an unsent message."
+    run(*TMUX, "send-keys", "-t", f"={t['name']}:", "-l", command)
     time.sleep(0.6)       # the command list needs a moment before Enter
     return run(*TMUX, "send-keys", "-t", f"={t['name']}:", "Enter").returncode == 0 or "Could not reach that chat."
+
+
+def compact(t):
+    """Have the chat shorten its own history."""
+    return send(t, "/compact")
 
 
 def settings():

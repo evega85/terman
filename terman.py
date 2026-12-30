@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import core
+import core, mirror, quota
 
 HERE = Path(__file__).resolve().parent
 GREEN, AMBER, GREY, BLUE, RED = "#3fb950", "#d4a72c", "#8a8f98", "#2f81f7", "#f85149"
@@ -37,6 +37,7 @@ ICONS = {       # 24 x 24 line drawings
     "closed eye": '<path d="M2 8a10.6 10.6 0 0 0 20 0M15 18l-.7-3.2M20 15l-1.7-2M4 15l1.7-2M9 18l.7-3.2"/>',
     "goto": '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
     "close": '<path d="M5 5l14 14M19 5L5 19"/>',
+    "phone": '<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/>',
     "compact": '<path d="M4 12h16M12 2v6M9 5.5l3 3 3-3M12 22v-6M9 18.5l3-3 3 3"/>',
 }
 
@@ -89,6 +90,7 @@ def main():
     class Signals(QObject):
         listed = pyqtSignal(object)
         done = pyqtSignal(object)
+        quota = pyqtSignal(object)
 
     def icon(name, color="", fill="none"):
         """A drawing from ICONS in the text colour, grey when the button is off."""
@@ -248,6 +250,8 @@ def main():
             self.pool, self.sig = ThreadPoolExecutor(8), Signals()
             self.sig.listed.connect(self.on_listed)
             self.sig.done.connect(self.on_done)
+            self.sig.quota.connect(self.on_quota)
+            self.quota_at, self.quota_busy = 0, False
 
             title = QLabel("TerMan")
             title.setObjectName("title")
@@ -264,6 +268,17 @@ def main():
             head = QHBoxLayout()
             head.addWidget(title)
             head.addStretch()
+            self.b_phone = QPushButton()
+            self.b_phone.setObjectName("icon")
+            self.b_phone.setIcon(icon("phone"))
+            self.b_phone.setIconSize(QSize(18, 18))
+            self.b_phone.setAccessibleName("Phone")
+            self.b_phone.setToolTip("Your chats on your phone")
+            self.phone_menu = QMenu(self)
+            self.phone_menu.aboutToShow.connect(self.fill_phone)
+            self.b_phone.clicked.connect(lambda: self.phone_menu.popup(self.b_phone.mapToGlobal(self.b_phone.rect().bottomLeft())))
+            self.asked = ""
+            head.addWidget(self.b_phone)
             head.addWidget(self.b_old)
             head.addWidget(self.b_new)
 
@@ -283,6 +298,21 @@ def main():
                 self.rings[key] = ring
                 cards.addWidget(card, 1)
                 self.values[key] = (b, c)
+
+            self.quota = QFrame()
+            self.quota.setObjectName("card")
+            line, name = QHBoxLayout(self.quota), QLabel("QUOTA LEFT")
+            line.setContentsMargins(14, 8, 14, 8)
+            line.setSpacing(18)
+            name.setObjectName("cardtitle")
+            line.addWidget(name)
+            self.quotas = {k: QLabel() for k in ("claude", "codex", "agy")}
+            for w in self.quotas.values():
+                w.setTextFormat(Qt.TextFormat.RichText)
+                w.hide()
+                line.addWidget(w)
+            line.addStretch()
+            self.quota.hide()
 
             box = QWidget()
             box.setObjectName("list")
@@ -324,6 +354,7 @@ def main():
             col.setContentsMargins(18, 16, 18, 16)
             col.addLayout(head)
             col.addLayout(cards)
+            col.addWidget(self.quota)
             col.addWidget(area, 1)
             col.addLayout(foot)
             self.timer = QTimer(self)
@@ -337,6 +368,40 @@ def main():
                 return
             self.busy_listing = True
             self.pool.submit(self.list_now)
+            if not self.quota_busy and time.time() - self.quota_at > 60 and quota.on():
+                self.quota_busy = True
+                self.pool.submit(self.quota_now)
+
+        # --- how much of each plan is left
+        def quota_now(self):
+            try:
+                self.sig.quota.emit(quota.get())
+            except Exception as e:      # the list matters more; the next round tries again
+                print("terman: quota", repr(e), file=sys.stderr)
+                self.sig.quota.emit(None)
+
+        def on_quota(self, agents):
+            self.quota_at, self.quota_busy = time.time(), False
+            if agents is None:
+                return
+            now = time.time()
+            for k, w in self.quotas.items():
+                a = agents.get(k)
+                w.setVisible(bool(a))
+                if not a:
+                    continue
+                name = {"claude": "Claude", "codex": "Codex", "agy": "agy"}[k]
+                p = quota.tightest(k, a["parts"], now)
+                color = RED if p["left"] < 10 else AMBER if p["left"] < 25 else GREEN
+                resets = f"resets {quota.clock(p['resets'], now)}" if p["resets"] and p["left"] < 99.5 else ""
+                w.setText(f'<b>{name}</b>&nbsp; <span style="color:{color}"><b>{p["left"]:.0f}%</b></span>&nbsp; <span style="color:{GREY}">{resets}</span>')
+                tip = [f"{name}: what is left"]
+                for q in a["parts"]:
+                    q = quota.current(q, now)
+                    tip.append(" ".join(x for x in (q.get("group", ""), f"{q['name']}: {q['left']:.0f}%") if x)
+                               + (f", resets {quota.clock(q['resets'], now)}" if q["resets"] else ""))
+                w.setToolTip("\n".join(tip + [f"As of {quota.clock(a['at'], now)}"]))
+            self.quota.setVisible(bool(agents))
 
         def list_now(self):
             try:
@@ -351,6 +416,7 @@ def main():
                 self.note.setText("Could not read the terminals, trying again.")
                 print("terman:", ram, file=sys.stderr)
                 return
+            QTimer.singleShot(0, self.ask_phone)
             self.items = items
             self.first = next(iter(core.openers()), "")
             self.auto_label()
@@ -443,7 +509,7 @@ def main():
             old = [c for c in core.closed() if c["sid"] not in running][:30]
             m.addSection("Closed from TerMan" if old else "Nothing closed from here yet")
             for c in old:
-                when = time.strftime("%b %-d, %-I:%M %p", time.localtime(c["at"]))
+                when = time.strftime("%b %-d, ", time.localtime(c["at"])) + core.clock(c["at"])
                 m.addAction(f"{c['title']}   ({label(c['folder'])}, {when})".replace("&", "&&"), lambda c=c: self.act(core.new_chat, c["folder"], c["sid"], c.get("agent", "claude")))
             m.addSeparator()
             m.addAction("Older chats…", lambda: self.act(core.open_window, core.root(), core.CCS_RESUME))
@@ -473,6 +539,47 @@ def main():
             if popup is not None and not core.set_popup(popup):
                 self.note.setText("Warp's settings could not be changed.")
             self.alert_label()
+
+        # --- your chats on your phone (the work is done by mirror.py, a service)
+        def fill_phone(self):
+            m, on = self.phone_menu, mirror.switch() is True
+            m.clear()
+            m.addSection("Your chats on your phone")
+            a = m.addAction("Phone mirror")
+            a.setCheckable(True)
+            a.setChecked(on)
+            a.triggered.connect(lambda *_: self.set_phone(not on))
+            if on:
+                m.addAction(f"On the phone, open  {mirror.address()}", lambda: app.clipboard().setText(mirror.address()))
+            n = len(mirror.phones())
+            m.addSeparator()
+            m.addAction(f"Forget phones ({n} connected)" if n else "No phone connected yet", self.forget_phones).setEnabled(bool(n))
+
+        def set_phone(self, on):
+            ok = mirror.switch(on)
+            self.note.setText(ok if isinstance(ok, str) else f"On your phone, open {mirror.address()}. The first time the browser warns about the certificate." if ok
+                              else "The phone mirror could not start." if on else "The phone mirror is off.")
+
+        def forget_phones(self):
+            mirror.forget()
+            self.note.setText("All phones are forgotten. A phone has to ask again.")
+
+        def ask_phone(self):
+            """A phone asks to connect: only you, here, can let it in."""
+            a = mirror.waiting()
+            if not a or a["id"] == self.asked:
+                return
+            self.asked = a["id"]
+            box = QMessageBox(self)
+            box.setWindowTitle("TerMan")
+            box.setIcon(QMessageBox.Icon.Question)
+            box.setText(f"Let this phone in? Its screen must show {a['number']}.")
+            box.setInformativeText(f"{a['name']}, at {a['ip']}. It will see your chats and can type in them, like you at this computer.")
+            yes = box.addButton("Allow", QMessageBox.ButtonRole.AcceptRole)
+            no = box.addButton("Don't allow", QMessageBox.ButtonRole.RejectRole)
+            box.setDefaultButton(no)
+            box.exec()
+            mirror.answer(a["id"], box.clickedButton() is yes)
 
         # --- auto-close (the work is done by autoclose.py, started by a timer)
         def auto_label(self):
@@ -506,7 +613,7 @@ def main():
             m.addSeparator()
             add(f"Close sooner when memory is low (under {s['low_gb']:g} GB free)", s["low_mem"], lambda: self.set_auto(low_mem=not s["low_mem"]))
             if s["trial_until"] > time.time():
-                until = time.strftime("%b %-d, %-I:%M %p", time.localtime(s["trial_until"]))
+                until = time.strftime("%b %-d, ", time.localtime(s["trial_until"])) + core.clock(s["trial_until"])
                 add(f"Trial: only report, until {until}", True, lambda: self.set_auto(trial_until=0))
             m.addSeparator()
             m.addAction("What it did…", self.auto_log)
