@@ -33,7 +33,8 @@ def until(f, wait=12):
         time.sleep(0.4)
 T = lambda *a: core.run("tmux", "-L", L, *a).stdout
 def serve(): p = subprocess.Popen([sys.executable, "-B", str(HERE.parent / "mirror.py")]); time.sleep(1.5); return p
-def state(s): (core.SESSIONS / f"{pid}.json").write_text(json.dumps(dict(name="Garden plan", status=s)))
+sid = ""
+def state(s): (core.SESSIONS / f"{pid}.json").write_text(json.dumps(dict(name="Garden plan", status=s, sessionId=sid)))
 notes = lambda: sh("dumpsys notification --noredact")
 shutil.copy("/usr/bin/bash", W / "claude"); core.SESSIONS.mkdir(parents=True); srv = serve()
 T("-f", "/dev/null", "new-session", "-d", "-s", "garden", "-x", "100", "-y", "30", "-c", "/tmp", f"exec {W}/claude --norc -c 'cat; true'"); time.sleep(0.5); pid = T("list-panes", "-a", "-F", "#{pane_pid}").strip(); state("idle")
@@ -56,6 +57,8 @@ try:
     if not until(box, 3): sh(f"am start -n {A}/.MainActivity")
     state("busy"); sh("input keyevent HOME"); time.sleep(7); state("waiting"); ok(until(lambda: "Needs you" in notes()), "tells when a chat needs you"); sh("cmd statusbar expand-notifications"); time.sleep(1.5); shot("note"); ok(tap("Garden plan"), "the notification shows"); ok(until(box), "a tap opens that chat"); sh("input keyevent HOME")
     sh("cmd notification cancel_all; dumpsys battery unplug; input keyevent SLEEP"); time.sleep(2); idle = sh("dumpsys deviceidle force-idle"); state("busy"); time.sleep(8); before = notes().count("Garden plan"); state("waiting"); ok(until(lambda: notes().count("Garden plan") > before, 20), f"also while the phone sleeps ({idle.strip()})"); sh("dumpsys deviceidle unforce; dumpsys battery reset; input keyevent WAKEUP; wm dismiss-keyguard")
+    sid = "0" * 8 + "-0000-0000-0000-" + "0" * 12; f = Path(W) / ".claude/projects/-tmp" / f"{sid}.jsonl"; f.parent.mkdir(parents=True); f.write_text(json.dumps(dict(type="assistant", uuid="a", message=dict(content=[dict(type="text", text="See [the plan](https://example.org/plan)")]))) + "\n")
+    state("idle"); sh(f"am force-stop {A}; am start -W -n {A}/.MainActivity"); tap("Garden plan"); ok(see("the plan"), "a Claude chat as messages"); shot("talk"); adb("logcat", "-c"); tap("the plan"); ok(until(lambda: re.search(r"START.*VIEW.*https://example.org", adb("logcat", "-d"))), "a link opens in the browser")
     sh(f"am force-stop {A}"); srv.terminate(); srv.wait(); [(mirror.DIR / f).unlink() for f in ("cert.pem", "key.pem")]; srv = serve(); sh(f"am start -W -n {A}/.MainActivity"); ok(see("was not found", 40), "another computer at the same address is refused"); shot("refused")
     crash = [l for l in adb("logcat", "-d", "-s", "AndroidRuntime:E").splitlines() if A in l or "Exception" in l]; ok(not crash, f"no crash {crash[:3]}")
 finally:

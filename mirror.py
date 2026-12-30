@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import core
+import core, talk
 
 PORT = int(os.environ.get("TERMAN_MIRROR_PORT", 8557))
 DIR = core.STATE / "mirror"
@@ -16,7 +16,7 @@ PHOTOS = core.STATE / "photos"
 PHOTO = re.compile(r"photo-\d{8}-\d{6}-[0-9a-f]{8}\.(jpg|png)")
 KEEP_DAYS = 30
 PAGE = Path(__file__).resolve().parent / "mirror.html"
-KEYS = {"Enter", "Escape", "Up", "Down", "Left", "Right", "Tab", "BTab", "Space", "BSpace", "PPage", "NPage", "C-End", "C-c"}
+KEYS = {"Enter", "Escape", "Up", "Down", "Left", "Right", "Tab", "BTab", "Space", "BSpace", "PPage", "NPage", "C-End", "C-c", *"123456789"}
 ASK_FOR = 120       # seconds a phone waits for Allow
 HISTORY = 300       # lines above the screen
 lock, asking = threading.Lock(), {}
@@ -121,7 +121,7 @@ def collect(ask_id, ip):
 # --- the terminals --------------------------------------------------------------------------------------------------
 def chats():
     keep = ("pane", "title", "agent", "kind", "shown", "busy", "state", "unsent")
-    return [{**{k: t[k] for k in keep}, "folder": Path(t["folder"]).name} for t in core.terminals(plain=False)]
+    return [{**{k: t[k] for k in keep}, "folder": Path(t["folder"]).name, "talk": t["agent"] == "claude" and bool(t["sid"])} for t in core.terminals(plain=False)]
 
 
 def tmux(*cmd):
@@ -137,6 +137,24 @@ def touch(pane):
 def there(pane):
     """A tmux pane id is never used twice, so a message cannot land in another chat."""
     return bool(re.fullmatch(r"%\d+", str(pane))) and pane in tmux("list-panes", "-a", "-F", "#{pane_id}").stdout.split()
+
+
+owners = {}
+
+
+def claude(pane):
+    """The Claude chat in this pane: its session name and what Claude notes about it, or None."""
+    for _ in range(2):
+        t = owners.get(pane)
+        info = core.claude_info(t["pid"], t["start"]) if t and os.path.exists(f"/proc/{t['pid']}") else {}
+        if info.get("sessionId"):
+            return t["name"], info
+        owners.update({t["pane"]: t for t in core.terminals(plain=False) if t["agent"] == "claude"})
+    return None
+
+
+def question(pane):
+    return talk.card(tmux("capture-pane", "-p", "-t", pane).stdout)
 
 
 def screen(pane):
@@ -396,12 +414,22 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply({"error": "gone"}, 404)
         if self.path == "/screen":
             return self.screen(pane, d)
+        if self.path == "/talk":
+            return self.talk(pane, d)
+        if self.path == "/step":
+            c = claude(pane)
+            t = c and talk.of(c[1]["sessionId"])
+            s = t and t.detail(d.get("id"))
+            return self.reply(s or {"error": "not here"}, 200 if s else 400)
         if self.path == "/leave":
             fit.release(pane)
             return self.reply({})
         photos = d.get("photos", [])
         if self.path == "/type" and isinstance(d.get("text"), str) and isinstance(photos, list) and len(photos) <= 10 \
                 and all(isinstance(p, str) and PHOTO.fullmatch(p) and (PHOTOS / p).is_file() for p in photos):
+            c = claude(pane) if d.get("talk") else None
+            if c and c[1].get("status") == "waiting":      # Enter would answer the question on its screen
+                return self.reply({"ok": False, "why": "question"})
             ok = type_in(pane, d["text"], photos)
             touch(pane)
             return self.reply({"ok": ok})
@@ -410,10 +438,32 @@ class Handler(BaseHTTPRequestHandler):
             touch(pane)
             return self.reply({"ok": ok})
         if self.path == "/key" and d.get("key") in KEYS:
+            if "card" in d and question(pane)["tag"] != d["card"]:      # another question came up meanwhile
+                return self.reply({"ok": False})
             ok = tmux("send-keys", "-t", pane, d["key"]).returncode == 0
             touch(pane)
             return self.reply({"ok": ok})
         self.reply({"error": "bad request"}, 400)
+
+    def talk(self, pane, d):
+        """The last messages of a Claude chat; answers when something changed, or after 15 seconds."""
+        want = min(max(d["want"], 20), 5000) if type(d.get("want")) is int else 80
+        end = time.time() + 15
+        while True:
+            c = claude(pane)
+            if not c:
+                return self.reply({"none": True})
+            name, info = c
+            state, t = info.get("status", ""), talk.of(info["sessionId"])
+            if t:
+                t.fresh(want)
+            s = dict(t.last(want) if t else dict(items=[], more=False, queued=[]), state=state, since=info.get("statusUpdatedAt", 0) / 1000,
+                     card=question(pane) if state == "waiting" else None, draft="" if state == "waiting" else core.unsent(name)[:300])
+            tag = hashlib.sha256(json.dumps(s).encode()).hexdigest()[:16]
+            if tag != d.get("tag") or time.time() > end:
+                return self.reply({**s, "tag": tag, "now": time.time()} if tag != d.get("tag") else {"tag": tag})
+            with moved:
+                moved.wait(0.1 if time.time() - touched.get(pane, 0) < 1.5 else 0.4)
 
     def screen(self, pane, d):
         """Answers as soon as the screen differs from what the phone has, or after 15 seconds."""

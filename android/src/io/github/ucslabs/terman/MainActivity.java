@@ -224,7 +224,14 @@ public final class MainActivity extends Activity {
             }
             if (ours) h.proceed(); else h.cancel();
         }
-        @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !r.getUrl().toString().equals(loaded + "/"); }
+        @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+            if (r.getUrl().toString().equals(loaded + "/")) return false;
+            String kind = r.getUrl().getScheme();
+            if (r.hasGesture() && ("https".equals(kind) || "http".equals(kind))) // a link in a chat, tapped: to the browser
+                try { startActivity(new Intent(Intent.ACTION_VIEW, r.getUrl()).addCategory(Intent.CATEGORY_BROWSABLE)); }
+                catch (android.content.ActivityNotFoundException e) { android.util.Log.w("TerMan", "no browser", e); }
+            return true;
+        }
         @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
             if (r.isForMainFrame()) { ready = false; loaded = ""; show("The connection to your computer was lost.", true); }
         }

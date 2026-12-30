@@ -49,6 +49,9 @@ You see the live screen of every chat and terminal that runs in tmux, with a box
 the chat as wide as the phone while you look at it, also on the computer; it goes back when you leave it or type at the computer.
 
 - Swipe to scroll back, also in Claude Code; **Newest** jumps back to the end.
+- **Claude chats open as messages:** your messages in bubbles, answers as normal text, and what Claude did in one line you can open. When it asks
+  something, you see the whole question and press your choice. The Terminal button shows the real screen; other agents and terminals always open there.
+  TerMan reads this from the files Claude Code keeps of its chats and never changes them.
 - The camera button adds photos to a message for Claude Code or Antigravity. They are made smaller first, which also leaves out where they
   were taken, and TerMan deletes its copies after about a month.
 - A phone you allow can do everything you can do in those terminals. Lost it? Phone button > Forget phones.
@@ -84,6 +87,7 @@ test/run.sh /tmp/terman-test        # the window
 python3 test/auto_test.py           # auto-close rules
 python3 test/quota_test.py          # quota figures
 TERMAN_PORT=18557 android/build.sh && python3 android/test.py emulator-5554      # the Android app, on an emulator only
+python3 test/talk_test.py           # chats as messages; with a folder and Playwright also the page
 python3 test/mirror_test.py         # phone mirror; with a folder and Playwright also its page
 python3 test/agent_mark_test.py     # tab marks
 python3 test/opencode_mark_test.py  # tab marks in the real OpenCode

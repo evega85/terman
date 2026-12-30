@@ -13,3 +13,5 @@ Public-bound project: no names, clients, private paths or real chat titles in co
 - `android/`: the phone app, plain Java and SDK tools. `Link.java` = finding the computer and accepting only its certificate (keep it that strict), `Watch.java` =
   notifications through `/news`, `MainActivity.java` = the page, sharing, photo picker. The page's `shared()` and `goPane()` are called by the app.
   Test builds use another port (`TERMAN_PORT`), so they never meet the real mirror. targetSdk stays 36: 37 needs a new local-network permission.
+- `talk.py`: a Claude chat as messages, from `~/.claude/projects/*/<id>.jsonl`, read only. Leave out what is not understood. `card()` reads a question off the screen: the
+  phone must get all of it (with the command), a choice is sent only while that same question is up, and a message is refused then, because Enter would answer it.
