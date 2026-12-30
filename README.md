@@ -52,6 +52,7 @@ the chat as wide as the phone while you look at it, also on the computer; it goe
 - **Claude chats open as messages:** your messages in bubbles, answers as normal text, and what Claude did in one line you can open. When it asks
   something, you see the whole question and press your choice. The Terminal button shows the real screen; other agents and terminals always open there.
   TerMan reads this from the files Claude Code keeps of its chats and never changes them.
+- Prompts and code have a Copy button, and every answer has Copy reply.
 - The camera button adds photos to a message for Claude Code or Antigravity. They are made smaller first, which also leaves out where they
   were taken, and TerMan deletes its copies after about a month.
 - A phone you allow can do everything you can do in those terminals. Lost it? Phone button > Forget phones.

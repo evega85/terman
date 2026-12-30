@@ -19,6 +19,7 @@ form{display:flex;gap:8px;padding:8px}#photos{display:flex;gap:8px;overflow-x:au
 .line{text-align:center;color:#9aa1ab;font-size:13px}.steps summary,.step summary{color:#9aa1ab;font-size:14px;padding:7px 0;cursor:pointer}.step{margin-left:14px}.step.bad>summary{color:#ff8b84}.step pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:50vh;overflow:auto;margin:4px 0 8px}
 .ask{border-left:3px solid #d4a72c;padding-left:12px;white-space:pre-wrap}.ask small{display:block}#talkmore{display:block;margin:0 auto 14px}#card{border:1px solid #d4a72c;border-radius:12px;padding:12px}#card pre{font:13px/1.45 "Roboto Mono",Menlo,monospace;white-space:pre-wrap;margin:0 0 10px;max-height:45vh;overflow:auto}#card button small{display:block}#card button{display:block;width:100%;text-align:left;margin-top:8px}
 #work{display:flex;align-items:center;gap:10px;padding:6px 14px;color:#d4a72c;border-top:1px solid #2a2e35}#work span{flex:1}#work button{color:#e6e8eb;padding:4px 14px;min-height:38px}#draft{padding:6px 14px 0;color:#9aa1ab;font-size:13px;margin:0}#down{position:fixed;right:14px;bottom:130px;border-radius:22px;box-shadow:0 2px 10px #000a}
+.box{position:relative}.box pre{margin:0;padding-top:46px}.copy{color:#b6bcc5;font:13px system-ui,sans-serif;padding:4px 12px;min-height:36px}.box .copy{position:absolute;top:5px;right:5px}.say>.copy{display:block;background:none;border-color:#2a2e35}
 #note{padding:0 14px;color:#f0b429;font-size:14px}
 </style></head><body>
 <header><button id="back" hidden aria-label="Back to the list">‹</button><h1 id="title">TerMan</h1><button id="swap" hidden></button></header>
@@ -31,7 +32,8 @@ form{display:flex;gap:8px;padding:8px}#photos{display:flex;gap:8px;overflow-x:au
 <script>
 const $ = id => document.getElementById(id), sleep = ms => new Promise(r => setTimeout(r, ms));
 let open = null, round = 0, size = +localStorage.size || 11, fitOn = localStorage.fit !== '0';
-const note = t => { $('note').textContent = t; $('note').hidden = !t; };
+let noted = 0;      // until when a message about your own photo stays, whatever the connection has to say
+const note = (t, hold) => { if (!t && Date.now() < noted) return; noted = hold ? Date.now() + 7000 : 0; $('note').textContent = t; $('note').hidden = !t; };
 async function post(path, data, signal) {
   const r = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data || {}), signal});
   if (r.status === 401) { view('pair'); throw 'pair'; }
@@ -181,6 +183,20 @@ function inline(s) {
   }
   out.append(s); return out;
 }
+// Copying. A whole reply goes as formatted text for mail and documents, and as Claude wrote it everywhere else
+function copier(name, text, rich) {
+  const b = el('button', 'copy', name); b.type = 'button'; let back;
+  b.onclick = async () => {
+    let ok = false;
+    try { const kind = (t, s) => new Blob([s], {type: t}); if (rich && window.ClipboardItem) await navigator.clipboard.write([new ClipboardItem({'text/plain': kind('text/plain', text), 'text/html': kind('text/html', rich())})]); else await navigator.clipboard.writeText(text); ok = true; }
+    catch (e) { try { await navigator.clipboard.writeText(text); ok = true; } catch (e) { const t = el('textarea'); t.value = text; t.style.cssText = 'position:fixed;opacity:0'; document.body.append(t); t.select(); ok = document.execCommand('copy'); t.remove(); } }
+    b.textContent = ok ? 'Copied' : 'Not copied'; clearTimeout(back); back = setTimeout(() => b.textContent = name, 1500); };
+  return b;
+}
+function said(text) {
+  const n = el('div', 'say', markdown(text)), html = () => { const c = n.cloneNode(true); c.querySelectorAll('.copy').forEach(x => x.remove()); return c.innerHTML; };
+  n.append(copier('Copy reply', text, html)); return n;
+}
 function link(kids, to) { if (!/^https?:\/\//i.test(to)) return el('b', '', kids); const a = el('a', '', kids); a.href = to; a.target = '_blank'; a.rel = 'noopener noreferrer'; return a; }
 const ITEM = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/, FENCE = /^\s*(`{3,}|~{3,})/, RULE = /^\s*([-*_])(\s*\1){2,}\s*$/, BARS = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
 const cells = l => l.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(x => x.trim());
@@ -189,7 +205,7 @@ function markdown(text) {
   const flush = () => { if (para.length) { const p = el('p'); para.forEach((l, n) => { if (n) p.append(/ {2}$/.test(para[n - 1]) ? el('br') : '\n'); p.append(inline(l.trim())); }); out.append(p); para = []; } };
   while (i < L.length) {
     const l = L[i]; let m;
-    if (m = FENCE.exec(l)) { flush(); const code = [], pad = l.match(/^\s*/)[0].length; for (i++; i < L.length && !(L[i].trim().startsWith(m[1]) && !L[i].trim().slice(m[1].length).replace(/[`~]/g, '')); i++) code.push(L[i].slice(Math.min(pad, L[i].match(/^\s*/)[0].length))); i++; out.append(el('pre', '', el('code', '', code.join('\n')))); }
+    if (m = FENCE.exec(l)) { flush(); const code = [], pad = l.match(/^\s*/)[0].length; for (i++; i < L.length && !(L[i].trim().startsWith(m[1]) && !L[i].trim().slice(m[1].length).replace(/[`~]/g, '')); i++) code.push(L[i].slice(Math.min(pad, L[i].match(/^\s*/)[0].length))); i++; out.append(el('div', 'box', el('pre', '', el('code', '', code.join('\n'))), copier('Copy', code.join('\n')))); }
     else if (!l.trim()) { flush(); i++; }
     else if (m = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*$/.exec(l)) { flush(); out.append(el('h' + Math.min(m[1].length + 1, 4), '', inline(m[2]))); i++; }
     else if (RULE.test(l)) { flush(); out.append(el('hr')); i++; }
@@ -220,7 +236,7 @@ function stepBox(i) {
 function block(b) {
   if (b.k === 'me') { const t = new Date(b.at), when = isNaN(t) ? '' : (t.toDateString() === new Date().toDateString() ? '' : t.toLocaleDateString([], {month: 'short', day: 'numeric'}) + ', ') + t.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
     return el('div', 'me', b.text, el('small', '', [b.pics && (b.pics > 1 ? b.pics + ' photos' : '1 photo'), when].filter(Boolean).join('  ·  '))); }
-  if (b.k === 'say') return el('div', 'say', markdown(b.text));
+  if (b.k === 'say') return said(b.text);
   if (b.k === 'line') return el('div', 'line', b.text);
   if (b.k === 'ask') return el('div', 'ask', b.text, el('small', '', b.answer || ''));
   if (b.steps.length === 1) return stepBox(b.steps[0]);
@@ -300,14 +316,14 @@ function paint(img, most) {
   const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height); return c;
 }
 async function add(file) {
-  if (photos.length >= 10) return note('Ten photos at most in one message.');
-  let img; try { img = await createImageBitmap(file); } catch (e) { return note('That file is not a picture this phone can read.'); }
+  if (photos.length >= 10) return note('Ten photos at most in one message.', true);
+  let img; for (let n = 0; !img; n++) try { img = await createImageBitmap(file); } catch (e) { if (n > 4) return note('That photo could not be read. Try it again.', true); await sleep(300); }      // from Android's gallery the first look can come too early
   const p = {small: paint(img, 160)}, big = paint(img, 3000); img.close();
   p.sent = new Promise(r => big.toBlob(r, 'image/jpeg', .9)).then(b => fetch('/photo', {method: 'POST', headers: {'Content-Type': 'application/octet-stream'}, body: b})).then(r => r.ok ? r.json() : {}).then(d => p.name = d.name, () => {});
   photos.push(p); strip();
 }
 $('photo').onclick = () => $('file').click();
-$('file').onchange = async e => { const all = [...e.target.files]; e.target.value = ''; for (const f of all) await add(f); };
+$('file').onchange = async e => { const all = [...e.target.files]; for (const f of all) await add(f); e.target.value = ''; };
 // --- called by the Android app: photos or text shared from another app, and a tap on a notification
 function shared(names, text) {
   for (const n of names) photos.push({name: n, sent: Promise.resolve(n)});
@@ -323,7 +339,8 @@ $('form').onsubmit = async e => {
     const names = await Promise.all(mine.map(p => p.sent)); if (names.some(n => !n)) { note('A photo did not arrive. Take it out and add it again.'); b.disabled = false; return; }
     const to = open, chatty = !$('talk').hidden, r = await post('/type', {pane: to.pane, text: t, photos: names, talk: chatty});
     if (r.why === 'question') { note('Claude is asking something. Answer that first, your message stays here.'); b.disabled = false; return; }
-    if (!r.ok) throw 0; $('text').value = ''; grow(); mineSent = true; if (chatty && /^[/!]/.test(t) && open === to) swap('terminal');      // commands answer on the screen photos = photos.filter(p => !mine.includes(p)); strip(); note('');
+    if (!r.ok) throw 0; $('text').value = ''; grow(); mineSent = true; photos = photos.filter(p => !mine.includes(p)); strip(); note('');
+    if (chatty && /^[/!]/.test(t) && open === to) swap('terminal');      // commands answer on the screen
   } catch (x) { note('Not sure that was sent. Look at the screen before sending it again.'); }
   b.disabled = false;
 };
