@@ -12,14 +12,14 @@ small,.dim{color:#9aa1ab}.dot{flex:none;width:12px;height:12px;border-radius:6px
 form{display:flex;gap:8px;padding:8px}#photos{display:flex;gap:8px;overflow-x:auto;padding:8px 8px 0}#photos button{flex:none;padding:0;width:56px;height:56px;overflow:hidden;position:relative}#photos canvas{width:100%;height:100%;object-fit:cover;display:block}#photos i{position:absolute;top:0;right:0;background:#15171bcc;width:20px;line-height:20px;font-style:normal;border-radius:0 0 0 6px}
 #photo{padding:9px 11px;line-height:0}textarea{min-width:0;flex:1;font:inherit;color:inherit;background:#0f1114;border:1px solid #3a3f48;border-radius:8px;padding:10px;resize:none;height:46px;max-height:140px}
 #talk{flex:1;overflow:auto;min-height:0;padding:12px 14px;overscroll-behavior:contain;line-height:1.5;overflow-wrap:anywhere}#talk>*{margin:0 0 14px}
-.me{background:#23406b;border-radius:16px 16px 4px 16px;padding:9px 13px;margin-left:auto!important;width:fit-content;max-width:86%;white-space:pre-wrap}.me small{display:block;color:#a9c0e4;font-size:12px;text-align:right}.me.queued{opacity:.65}
+.me{background:#23406b;border-radius:16px 16px 4px 16px;padding:9px 13px;margin-left:auto!important;width:fit-content;max-width:86%;white-space:pre-wrap}.me small{display:flex;align-items:center;justify-content:flex-end;gap:4px;color:#a9c0e4;font-size:12px}.me.queued{opacity:.65}
 .say>*{margin:0 0 10px}.say>:last-child{margin:0}.say h2,.say h3,.say h4{font-size:18px;line-height:1.3;margin:16px 0 8px}.say h3{font-size:17px}.say h4{font-size:16px}.say>:first-child{margin-top:0}.say ul,.say ol{padding-left:22px}.say li{margin:4px 0}.say li>ul,.say li>ol{margin:0}
 .say a{color:#79b0ff}.say code{font:14px "Roboto Mono",Menlo,monospace;background:#252931;border-radius:4px;padding:1px 4px}.say pre,.step pre{font:13px/1.45 "Roboto Mono",Menlo,monospace;background:#0f1114;border:1px solid #2a2e35;border-radius:8px;padding:10px;overflow-x:auto;overflow-wrap:normal}.say pre code{font:inherit;background:none;padding:0}
 .say blockquote{border-left:3px solid #3a3f48;padding-left:12px;color:#b6bcc5}.say hr{border:0;border-top:1px solid #2a2e35}.wide{overflow-x:auto;overflow-wrap:normal}.say table{border-collapse:collapse;font-size:15px}.say td,.say th{border:1px solid #333842;padding:6px 10px;text-align:left;vertical-align:top;min-width:90px;max-width:260px}.say th{background:#20242b}
 .line{text-align:center;color:#9aa1ab;font-size:13px}.steps summary,.step summary{color:#9aa1ab;font-size:14px;padding:7px 0;cursor:pointer}.step{margin-left:14px}.step.bad>summary{color:#ff8b84}.step pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:50vh;overflow:auto;margin:4px 0 8px}
 .ask{border-left:3px solid #d4a72c;padding-left:12px;white-space:pre-wrap}.ask small{display:block}#talkmore{display:block;margin:0 auto 14px}#card{border:1px solid #d4a72c;border-radius:12px;padding:12px}#card pre{font:13px/1.45 "Roboto Mono",Menlo,monospace;white-space:pre-wrap;margin:0 0 10px;max-height:45vh;overflow:auto}#card button small{display:block}#card button{display:block;width:100%;text-align:left;margin-top:8px}
 #work{display:flex;align-items:center;gap:10px;padding:6px 14px;color:#d4a72c;border-top:1px solid #2a2e35}#work span{flex:1}#work button{color:#e6e8eb;padding:4px 14px;min-height:38px}#draft{padding:6px 14px 0;color:#9aa1ab;font-size:13px;margin:0}#down{position:fixed;right:14px;bottom:130px;border-radius:22px;box-shadow:0 2px 10px #000a}
-.box{position:relative}.box pre{margin:0;padding-top:46px}.copy{color:#b6bcc5;font:13px system-ui,sans-serif;padding:4px 12px;min-height:36px}.box .copy{position:absolute;top:5px;right:5px}.say>.copy{display:block;background:none;border-color:#2a2e35}
+.box{position:relative}.box pre{margin:0;padding-right:48px;min-height:46px}.copy{color:#9aa1ab;background:none;border:0;padding:9px;min-height:0;line-height:0}.copy.done{color:#3fb950}.copy.bad{color:#f85149}.box .copy{position:absolute;top:4px;right:4px;background:#0f1114}.say>.copy{display:block;margin:-6px 0 0 -9px}.me .copy{color:#a9c0e4;margin:-6px -9px -8px 0}.me .copy.done{color:#7ee787}
 #note{padding:0 14px;color:#f0b429;font-size:14px}
 </style></head><body>
 <header><button id="back" hidden aria-label="Back to the list">‹</button><h1 id="title">TerMan</h1><button id="swap" hidden></button></header>
@@ -185,12 +185,14 @@ function inline(s) {
 }
 // Copying. A whole reply goes as formatted text for mail and documents, and as Claude wrote it everywhere else
 function copier(name, text, rich) {
-  const b = el('button', 'copy', name); b.type = 'button'; let back;
+  const b = el('button', 'copy'); b.type = 'button'; let back;
+  const face = (say, path, cls) => { b.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`; b.setAttribute('aria-label', say); b.className = 'copy ' + cls; };
+  const plain = () => face(name, 'M9 9h11v12H9zM5 15H4V3h11v2', ''); plain();
   b.onclick = async () => {
     let ok = false;
     try { const kind = (t, s) => new Blob([s], {type: t}); if (rich && window.ClipboardItem) await navigator.clipboard.write([new ClipboardItem({'text/plain': kind('text/plain', text), 'text/html': kind('text/html', rich())})]); else await navigator.clipboard.writeText(text); ok = true; }
     catch (e) { try { await navigator.clipboard.writeText(text); ok = true; } catch (e) { const t = el('textarea'); t.value = text; t.style.cssText = 'position:fixed;opacity:0'; document.body.append(t); t.select(); ok = document.execCommand('copy'); t.remove(); } }
-    b.textContent = ok ? 'Copied' : 'Not copied'; clearTimeout(back); back = setTimeout(() => b.textContent = name, 1500); };
+    if (ok) face('Copied', 'M5 13l4 4L19 7', 'done'); else face('Not copied', 'M6 6l12 12M18 6L6 18', 'bad'); clearTimeout(back); back = setTimeout(plain, 1500); };
   return b;
 }
 function said(text) {
@@ -235,7 +237,7 @@ function stepBox(i) {
 }
 function block(b) {
   if (b.k === 'me') { const t = new Date(b.at), when = isNaN(t) ? '' : (t.toDateString() === new Date().toDateString() ? '' : t.toLocaleDateString([], {month: 'short', day: 'numeric'}) + ', ') + t.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
-    return el('div', 'me', b.text, el('small', '', [b.pics && (b.pics > 1 ? b.pics + ' photos' : '1 photo'), when].filter(Boolean).join('  ·  '))); }
+    return el('div', 'me', b.text, el('small', '', [b.pics && (b.pics > 1 ? b.pics + ' photos' : '1 photo'), when].filter(Boolean).join('  ·  '), ...(b.text ? [copier('Copy message', b.text)] : []))); }
   if (b.k === 'say') return said(b.text);
   if (b.k === 'line') return el('div', 'line', b.text);
   if (b.k === 'ask') return el('div', 'ask', b.text, el('small', '', b.answer || ''));
