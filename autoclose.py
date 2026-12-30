@@ -59,7 +59,7 @@ def choose(ts, hidden, s, free, now):
     due = [(t, "idle") for age, t in idle if s["idle_min"] and age >= s["idle_min"] * 60]
     if s["low_mem"] and free < s["low_gb"] * 1e9:
         due += [(t, "memory") for age, t in idle if age >= SOON and t not in [d for d, _ in due]]
-    return [(t, why) for t, why in due if t.get("agent") == "agy" or not wakes(t["sid"], now)]      # agy keeps no such list
+    return [(t, why) for t, why in due if t.get("agent") in ("agy", "hermes") or not wakes(t["sid"], now)]      # agy keeps no such list; Hermes wakes up in its own service
 
 
 def free_memory():

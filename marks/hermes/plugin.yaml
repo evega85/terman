@@ -1,0 +1,13 @@
+name: terman-marks
+version: 1.0.0
+description: "Status mark in the terminal's tab name: working, needs you, done. Part of TerMan."
+author: TerMan
+provides_hooks:
+  - pre_llm_call
+  - on_session_end
+  - on_human_input_request
+  - on_human_input_resolved
+  - subagent_start
+  - subagent_stop
+  - on_session_reset
+  - on_session_finalize

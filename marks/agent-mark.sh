@@ -5,7 +5,7 @@
 # Run by hooks, with the event's JSON on stdin (installed by agent-mark-setup.py):
 #   agent-mark.sh claude <event>   sets the tmux option @mark; tmux.conf shows it in the title
 #   agent-mark.sh agy <event>      sets the title and sends Warp's badge message; in tmux (ccs --agy) @mark holds the mark
-#   agent-mark.sh opencode <mark> <turn start>   only the sound; opencode/tui.ts sets the title
+#   agent-mark.sh opencode|hermes <mark> <turn start>   only the sound; opencode/tui.ts and hermes/__init__.py set the title
 # Always exits 0: a broken dot must never stop an agent.
 in=$(cat)
 get() { jq -r "$1" <<<"$in" 2>/dev/null; }
@@ -18,7 +18,7 @@ ding() { # mark, when the turn started
   setsid -f ${AGENT_MARK_PLAY:-pw-play} "/usr/share/sounds/ocean/stereo/$f.oga" >/dev/null 2>&1 </dev/null
 }
 
-[ "$1" = opencode ] && { ding "$2" "$3"; exit 0; }
+[ "$1" = opencode ] || [ "$1" = hermes ] && { ding "$2" "$3"; exit 0; }
 
 if [ "$1" = claude ]; then
   [ -n "${TMUX_PANE:-}" ] || exit 0

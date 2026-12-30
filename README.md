@@ -25,12 +25,12 @@ Then download it to a folder where it can stay:
 git clone https://github.com/evega85/terman.git
 cd terman
 ./install.sh          # start menu entry and the auto-close check
-./install.sh shell    # optional: typing `claude` or `agy` in bash starts the chat in tmux
-./install.sh marks    # optional: marks in the tab names; adds hooks to Claude Code and agy, a plugin to OpenCode 2
+./install.sh shell    # optional: typing `claude`, `agy` or `hermes` in bash starts the chat in tmux
+./install.sh marks    # optional: marks in the tab names; adds hooks to Claude Code and agy, a plugin to OpenCode 2 and Hermes Agent
 ```
 Without `shell`, only chats started from TerMan can be hidden and shown. `./install.sh remove` takes everything out again.
 
-**What it changes:** `shell` adds one line to `~/.bashrc`. `marks` adds one line to `~/.tmux.conf` and hooks to `~/.claude/settings.json` and `~/.gemini/config/hooks.json`, and keeps a copy of those two files first. Your own hooks stay. If OpenCode 2 is installed, it also links a small plugin into `~/.config/opencode/plugins`.
+**What it changes:** `shell` adds one line to `~/.bashrc`. `marks` adds one line to `~/.tmux.conf` and hooks to `~/.claude/settings.json` and `~/.gemini/config/hooks.json`, and keeps a copy of those two files first. Your own hooks stay. If OpenCode 2 is installed, it also links a small plugin into `~/.config/opencode/plugins`. The same for Hermes Agent, in the profile that plain `hermes` opens (`terman-marks` in `hermes plugins list`).
 
 ## Project folders
 ![New terminal menu](screenshots/new-menu.png)
@@ -72,6 +72,7 @@ Build it with `android/build.sh` (Android SDK and a JDK, no Gradle) and install 
 - Terminals started without tmux can be listed, gone to and closed, but not hidden.
 - agy chats are only known to be idle when the marks are installed; without them, auto-close and Compact leave agy alone.
 - OpenCode gets the marks only; TerMan does not hide, show or auto-close its chats.
+- Hermes Agent chats are only known to be idle when the marks are installed; without them, auto-close leaves them alone.
 - A chat stopped with Esc in Claude Code or agy can keep ⏳ until your next message.
 - English only for now.
 - Shared as is. Bug reports are welcome, but answers may be slow.
@@ -92,6 +93,7 @@ python3 test/talk_test.py           # chats as messages; with a folder and Playw
 python3 test/mirror_test.py         # phone mirror; with a folder and Playwright also its page
 python3 test/agent_mark_test.py     # tab marks
 python3 test/opencode_mark_test.py  # tab marks in the real OpenCode
+python3 test/hermes_mark_test.py    # tab marks in the real Hermes Agent
 test/install_test.sh                # installer, in a throwaway home
 test/warp_test.sh warm              # with the real Warp
 test/opener_test.sh konsole         # or kitty, wezterm

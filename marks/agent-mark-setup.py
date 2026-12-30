@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install (or 'off' to remove) the marks of agent-mark.sh for Claude Code, agy and OpenCode. Safe to run again."""
+"""Install (or 'off' to remove) the marks of agent-mark.sh for Claude Code, agy, OpenCode and Hermes. Safe to run again."""
 import json, os, shutil, subprocess, sys, time
 from pathlib import Path
 here = Path(__file__).resolve().parent
@@ -43,6 +43,19 @@ path = home / ".config/opencode/plugins/terman-marks"
 if path.is_symlink(): path.unlink()
 if not off and path.parent.parent.is_dir() and not path.exists():
     path.parent.mkdir(exist_ok=True); path.symlink_to(here / "opencode")
+
+# Hermes Agent, if it is there: a link in the profile that plain `hermes` opens. Hermes loads plugins when its gateway starts
+root = home / ".hermes"
+if (root / "config.yaml").exists() and shutil.which("hermes"):
+    active = root / "active_profile"
+    name = active.read_text().strip() if active.exists() else ""
+    if name not in ("", "default"): root = root / "profiles" / name
+    path = root / "plugins/terman-marks"
+    run = lambda what: subprocess.run(["hermes", "plugins", what, "terman-marks"], env={**os.environ, "HERMES_HOME": str(root)}, capture_output=True, text=True)
+    if off and path.is_symlink(): run("disable"); path.unlink()
+    if not off and not path.exists():
+        path.parent.mkdir(exist_ok=True); path.symlink_to(here / "hermes")
+    if not off and (done := run("enable")).returncode: print("Hermes did not take the marks:", (done.stderr or done.stdout).strip())
 
 # tmux: the running server now; tmux.conf covers later starts
 fmt = next(l for l in (here / "../tmux.conf").read_text().splitlines() if l.startswith("set -g set-titles-string")).split("'")[1]

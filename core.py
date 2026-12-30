@@ -15,8 +15,10 @@ KITTY = shlex.split(os.environ.get("TERMAN_KITTY", "kitty"))
 WARP_TAB = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "warp-terminal/tab_configs/terman_show.toml"
 STATE = Path(os.environ.get("TERMAN_STATE", Path.home() / ".local/state/terman"))
 SESSIONS = Path.home() / ".claude/sessions"
-AGENTS = {"claude", "agy"}
+AGENTS = {"claude", "agy", "hermes"}
 AGY = Path.home() / ".gemini/antigravity-cli"
+HERMES = Path.home() / ".hermes"
+MARKS = {"✅": "idle", "⏳": "busy", "🔵": "shell", "🔴": "waiting"}      # marks/agent-mark.sh and marks/hermes
 SHELLS = {"bash", "zsh", "fish", "sh"}
 
 
@@ -314,10 +316,31 @@ def agy_box(name):
 def agy_info(pid, name, mark, at):
     """The same facts as claude_info, for agy in tmux. Working or done comes from marks/agent-mark.sh; no mark yet = unknown."""
     typed, said = agy_box(name), agy_title(pid)
-    state = {"✅": "idle", "⏳": "busy", "🔵": "shell", "🔴": "waiting"}.get(mark, "")
+    state = MARKS.get(mark, "")
     if typed is None and state in ("idle", "busy"):
         state = "waiting"
     return dict(name=f"agy: {said}" if said else "agy", sessionId=agy_chat(pid), status=state, statusUpdatedAt=int(at or 0) * 1000), typed or ""
+
+
+def hermes_chat(pid):
+    """The id of the chat this Hermes has open, or "". Hermes notes it for every terminal, in the profile it runs in."""
+    best = (0, "")
+    try:
+        note = "tty" + os.readlink(f"/proc/{pid}/fd/0").replace("/", "-")
+    except OSError:
+        return ""
+    for f in [HERMES / "terminal-sessions" / note, *HERMES.glob(f"profiles/*/terminal-sessions/{note}")]:
+        try:
+            d = json.loads(f.read_text())
+            best = max(best, (float(d["ts"]), str(d["session_id"])))
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+    return best[1]
+
+
+def hermes_info(pid, mark, at):
+    """The same facts as claude_info, for Hermes in tmux. Working or done comes from marks/hermes; no mark yet = unknown. Its name is the tab title."""
+    return dict(name="" if mark else "Hermes", sessionId=hermes_chat(pid), status=MARKS.get(mark, ""), statusUpdatedAt=int(at or 0) * 1000)
 
 
 def unsent(name):
@@ -327,14 +350,14 @@ def unsent(name):
     if not lines:
         return ""
     text = lines[-1].split("❯", 1)[1]
-    if "\x1b[2m" in text or "\x1b[0;2m" in text:
+    if "\x1b[2m" in text or "\x1b[0;2m" in text or "\x1b[3m" in text:      # dim, or slanted in Hermes
         return ""
     return re.sub(r"\x1b\[[0-9;:]*m", "", text).replace("\xa0", " ").strip()
 
 
 def terminals(plain=True):
     """Everything open, as dicts: key pane (its tmux id) kind agent name title folder pid start shown busy unsent mem used sid state since keep.
-    kind chat is Claude or agy in tmux (agent says which). state is the agent's own word: idle, busy, shell (a background job runs), waiting (a question is on screen).
+    kind chat is Claude, agy or Hermes in tmux (agent says which). state is the agent's own word: idle, busy, shell (a background job runs), waiting (a question is on screen).
     since is when that began; keep is the Keep open pin. plain=False leaves out the plain tabs of Warp and WezTerm."""
     table, out = proc_table(), []
     fmt = "\t".join("#{%s}" % f for f in ("session_name", "session_attached", "session_activity", "pane_pid", "pane_id",
@@ -351,6 +374,8 @@ def terminals(plain=True):
         info, typed = {}, ""
         if agent == "agy":
             info, typed = agy_info(chat, name, f[8], f[9])
+        elif agent == "hermes":
+            info, typed = hermes_info(chat, f[8], f[9]), unsent(name)
         elif chat:
             info, typed = claude_info(chat, table[chat][2]), unsent(name)
         cmd = next((table[p][1] for p in pids if table[p][1] not in SHELLS), None)      # also a program inside a script
@@ -408,7 +433,7 @@ def folders():
 
 
 def free_name(folder, agent=""):
-    base = (re.sub(r"[.:\s]", "_", Path(folder).name) or "home") + ("-agy" if agent == "agy" else "")
+    base = (re.sub(r"[.:\s]", "_", Path(folder).name) or "home") + (f"-{agent}" if agent in ("agy", "hermes") else "")
     taken = set(run(*TMUX, "list-sessions", "-F", "#{session_name}").stdout.split("\n"))
     n, i = base, 1
     while n in taken:
@@ -420,7 +445,7 @@ def free_name(folder, agent=""):
 def new_chat(folder, sid="", agent="claude"):
     with name_lock:       # two at once must not get the same name
         name = free_name(folder, agent)
-        return open_window(folder, CCS, *(["--agy"] if agent == "agy" else []), name, *(["--resume", sid] if sid else []), opened=lambda: clients(name))
+        return open_window(folder, CCS, *([f"--{agent}"] if agent in ("agy", "hermes") else []), name, *(["--resume", sid] if sid else []), opened=lambda: clients(name))
 
 
 def show(t):
@@ -567,7 +592,7 @@ def send(t, command):
 
 def compact(t):
     """Have the chat shorten its own history."""
-    return send(t, "/compact")
+    return send(t, "/compress" if t.get("agent") == "hermes" else "/compact")
 
 
 def settings():
