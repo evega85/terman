@@ -10,7 +10,7 @@ t = {x["name"]: x for x in core.terminals()}
 ok(set(t) == {"Shop-2", "Web", "stuck", "plain", "job"}, "lists only the test terminals")
 ok(t["Shop-2"]["kind"] == "chat" and t["plain"]["kind"] == "shell", "tells chats from plain terminals")
 ok(t["Shop-2"]["unsent"] == "half a message", "sees an unsent message")
-ok(t["Web"]["unsent"] == "", "a grey suggestion is not an unsent message")
+ok(t["Web"]["unsent"] == "", "a grey suggestion is not an unsent message"); ok(core.suggestion("Web", "claude") == dict(text="just a suggestion", cut=False) and core.suggestion("Shop-2", "claude") is None, "but the phone can offer it")
 ok(t["job"]["busy"] and not t["plain"]["busy"], "a plain terminal running something counts as working")
 ok(all(not x["shown"] for x in t.values()) and all(x["mem"] > 0 for x in t.values()), "all hidden, all with memory")
 ok(core.free_name("/x/Shop-2") == "Shop-2-2" and core.free_name("/x/new") == "new", "new names do not collide")

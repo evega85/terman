@@ -37,8 +37,18 @@ ICONS = {       # 24 x 24 line drawings
     "closed eye": '<path d="M2 8a10.6 10.6 0 0 0 20 0M15 18l-.7-3.2M20 15l-1.7-2M4 15l1.7-2M9 18l.7-3.2"/>',
     "goto": '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
     "close": '<path d="M5 5l14 14M19 5L5 19"/>',
+    "usage": '<path d="M12 2v20M17 6.5C16 5 14.3 4.5 12 4.5c-3 0-5 1.3-5 3.6 0 5 10.5 2.5 10.5 7.8 0 2.3-2.3 3.6-5.5 3.6-2.7 0-4.7-.8-5.7-2.6"/>',
     "phone": '<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/>',
     "compact": '<path d="M4 12h16M12 2v6M9 5.5l3 3 3-3M12 22v-6M9 18.5l3-3 3 3"/>',
+}
+
+NAMES = {"claude": "Claude", "hermes": "Hermes", "agy": "Antigravity", "codex": "Codex"}
+SIGNS = {       # whose chat it is: circle, drawing, line width, path. The same as in mirror.html; "" is a plain terminal
+    "claude": ("#d97757", "#ffffff", 2.2, "M14.6 12.0L22.0 12.0M14.3 13.3L19.4 16.3M13.3 14.3L17.0 20.7M12.0 14.6L12.0 20.6M10.7 14.3L7.0 20.7M9.7 13.3L4.6 16.3M9.4 12.0L2.0 12.0M9.7 10.7L4.6 7.7M10.7 9.7L7.0 3.3M12.0 9.4L12.0 3.4M13.3 9.7L17.0 3.3M14.3 10.7L19.4 7.7"),
+    "hermes": ("#e0b64a", "#1d1a10", 1.7, "M12 4v18M12 5.5C9 2.5 5.5 3 3 5c2.5 2.5 6 2.5 9 .5M12 5.5C15 2.5 18.5 3 21 5c-2.5 2.5-6 2.5-9 .5M8.5 10.5c0 3 7 3 7 6 0 2-3.5 2.5-3.5 2.5M15.5 10.5c0 3-7 3-7 6 0 2 3.5 2.5 3.5 2.5"),
+    "agy": ("#4b7bec", "#ffffff", 2.2, "M4 20C8 17 9 4 12 4s4 13 8 16M8.5 14.5h7"),
+    "codex": ("#e6e8eb", "#15171b", 1.8, "M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9zM8.5 9.5l3 2.5-3 2.5M13 15h3"),
+    "": ("#4a505b", "#ffffff", 2.2, "M5 7l5 5-5 5M12.5 17H19"),
 }
 
 
@@ -69,7 +79,7 @@ def main():
     from PyQt6.QtCore import QObject, QRectF, QSize, Qt, QTimer, pyqtSignal
     from PyQt6.QtGui import QActionGroup, QColor, QIcon, QPainter, QPalette, QPen, QPixmap
     from PyQt6.QtNetwork import QLocalServer, QLocalSocket
-    from PyQt6.QtWidgets import (QApplication, QCheckBox, QFileDialog, QFrame, QHBoxLayout, QInputDialog, QLabel, QMenu, QMessageBox, QPushButton,
+    from PyQt6.QtWidgets import (QApplication, QCheckBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QMenu, QMessageBox, QPushButton,
                                  QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 
     app = QApplication(sys.argv)
@@ -101,6 +111,20 @@ def main():
                               f'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">{ICONS[name]}</svg>').encode(), "SVG")
             out.addPixmap(pic, mode)
         return out
+
+    signs = {}
+
+    def sign(agent, wide):
+        """The round sign of an agent, drawn twice as large for sharp screens."""
+        key = (agent if agent in SIGNS else "", wide)
+        if key not in signs:
+            back, line, width, path = SIGNS[key[0]]
+            pic = QPixmap()
+            pic.loadFromData((f'<svg xmlns="http://www.w3.org/2000/svg" width="{wide * 2}" height="{wide * 2}" viewBox="0 0 38 38"><circle cx="19" cy="19" r="19" fill="{back}"/>'
+                              f'<g transform="translate(7 7)" fill="none" stroke="{line}" stroke-width="{width}" stroke-linecap="round" stroke-linejoin="round"><path d="{path}"/></g></svg>').encode(), "SVG")
+            pic.setDevicePixelRatio(2)
+            signs[key] = pic
+        return signs[key]
 
     class Elided(QLabel):
         """One line that shortens with … instead of widening the window."""
@@ -161,7 +185,11 @@ def main():
             super().__init__()
             self.setObjectName("card")
             self.dot, self.name, self.info, self.mem = QLabel(), Elided("name"), Elided("dim"), QLabel()
-            self.dot.setFixedSize(12, 12)
+            self.sign = QLabel()
+            self.sign.setFixedSize(36, 34)
+            self.sign.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+            self.dot.setParent(self.sign)      # how it is, on the corner of whose it is
+            self.dot.setGeometry(21, 19, 15, 15)
             self.mem.setMinimumWidth(70)
             self.mem.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             self.b_keep, self.b_show, self.b_close = QPushButton(), QPushButton(), QPushButton()
@@ -189,7 +217,7 @@ def main():
             row = QHBoxLayout(self)
             row.setContentsMargins(14, 9, 10, 9)
             row.setSpacing(12)
-            row.addWidget(self.dot)
+            row.addWidget(self.sign)
             row.addLayout(text, 1)
             for w in (self.mem, self.b_goto, self.b_compact, self.b_keep, self.b_show, self.b_close):
                 row.addWidget(w)
@@ -206,15 +234,18 @@ def main():
             self.b_goto.setEnabled(not closing)
             self.b_goto.setToolTip("Go to it: brings its tab to the front" if t["shown"] else f"Go to it: opens it in {win.opener()}")
             color = AMBER if t["busy"] else GREEN if t["shown"] else GREY
-            self.dot.setStyleSheet(f"background: {color}; border-radius: 6px;")
+            self.dot.setStyleSheet(f"background: {color}; border: 2px solid palette(base); border-radius: 7px;")
+            self.sign.setPixmap(sign(t.get("agent", ""), 32))
+            self.sign.setAccessibleName(NAMES.get(t.get("agent"), "Terminal"))
             self.name.set(t["title"])
-            bits = ["On screen" if t["shown"] else "Hidden", label(t["folder"])]
+            bits = [NAMES[t["agent"]]] if t.get("agent") in NAMES else []
+            bits += ["On screen" if t["shown"] else "Hidden", label(t["folder"])]
             if closing:
-                bits.insert(1, "closing…")
+                bits.insert(-1, "closing…")
             elif t["busy"]:
-                bits.insert(1, "working now")
+                bits.insert(-1, "working now")
             elif t["state"] in ("shell", "waiting"):
-                bits.insert(1, "background job running" if t["state"] == "shell" else "waiting for your answer")
+                bits.insert(-1, "background job running" if t["state"] == "shell" else "waiting for your answer")
             if t["used"] and not t["shown"]:
                 bits.append(ago(t["used"]))
             if t["unsent"]:
@@ -278,6 +309,14 @@ def main():
             self.phone_menu.aboutToShow.connect(self.fill_phone)
             self.b_phone.clicked.connect(lambda: self.phone_menu.popup(self.b_phone.mapToGlobal(self.b_phone.rect().bottomLeft())))
             self.asked = ""
+            self.b_quota = QPushButton()
+            self.b_quota.setObjectName("icon")
+            self.b_quota.setIcon(icon("usage"))
+            self.b_quota.setIconSize(QSize(18, 18))
+            self.b_quota.setAccessibleName("Quota left")
+            self.b_quota.clicked.connect(lambda: self.quota.setVisible(self.quota.isHidden()))
+            self.b_quota.hide()
+            head.addWidget(self.b_quota)
             head.addWidget(self.b_phone)
             head.addWidget(self.b_old)
             head.addWidget(self.b_new)
@@ -299,19 +338,24 @@ def main():
                 cards.addWidget(card, 1)
                 self.values[key] = (b, c)
 
-            self.quota = QFrame()
+            self.quota = QFrame()      # only there when you ask for it with the $ button
             self.quota.setObjectName("card")
-            line, name = QHBoxLayout(self.quota), QLabel("QUOTA LEFT")
-            line.setContentsMargins(14, 8, 14, 8)
-            line.setSpacing(18)
-            name.setObjectName("cardtitle")
-            line.addWidget(name)
-            self.quotas = {k: QLabel() for k in ("claude", "codex", "agy")}
-            for w in self.quotas.values():
-                w.setTextFormat(Qt.TextFormat.RichText)
-                w.hide()
-                line.addWidget(w)
-            line.addStretch()
+            grid = QGridLayout(self.quota)
+            grid.setContentsMargins(14, 10, 14, 10)
+            grid.setHorizontalSpacing(14)
+            grid.setColumnStretch(2, 1)
+            grid.setColumnStretch(3, 1)
+            for n, text in enumerate(("QUOTA LEFT", "5 HOURS", "WEEK")):
+                w = QLabel(text)
+                w.setObjectName("cardtitle")
+                grid.addWidget(w, 0, n and n + 1, 1, 1 if n else 2)
+            self.quotas = {}
+            for n, k in enumerate(("claude", "codex", "agy"), 1):
+                pic, *cells = self.quotas[k] = [QLabel(), QLabel(NAMES[k]), QLabel(), QLabel()]
+                pic.setPixmap(sign(k, 22))
+                for at, w in enumerate((pic, *cells)):
+                    grid.addWidget(w, n, at)
+                    w.hide()
             self.quota.hide()
 
             box = QWidget()
@@ -385,23 +429,34 @@ def main():
             if agents is None:
                 return
             now = time.time()
-            for k, w in self.quotas.items():
+            low = 100
+            for k, cells in self.quotas.items():
                 a = agents.get(k)
-                w.setVisible(bool(a))
+                for w in cells:
+                    w.setVisible(bool(a))
                 if not a:
                     continue
-                name = {"claude": "Claude", "codex": "Codex", "agy": "agy"}[k]
-                p = quota.tightest(k, a["parts"], now)
-                color = RED if p["left"] < 10 else AMBER if p["left"] < 25 else GREEN
-                resets = f"resets {quota.clock(p['resets'], now)}" if p["resets"] and p["left"] < 99.5 else ""
-                w.setText(f'<b>{name}</b>&nbsp; <span style="color:{color}"><b>{p["left"]:.0f}%</b></span>&nbsp; <span style="color:{GREY}">{resets}</span>')
-                tip = [f"{name}: what is left"]
-                for q in a["parts"]:
-                    q = quota.current(q, now)
+                tip, parts = [f"{NAMES[k]}: what is left"], [quota.current(q, now) for q in a["parts"]]
+                own = [q for q in parts if k != "agy" or "Gemini" in q.get("group", "")] or parts      # the one its chats use by default
+                for w, name in zip(cells[2:], ("5 hours", "Week")):
+                    p = next((q for q in own if q["name"] == name), None)
+                    if not p:
+                        w.setText("–")
+                        continue
+                    low = min(low, p["left"])
+                    color = RED if p["left"] < 10 else AMBER if p["left"] < 25 else GREEN
+                    resets = f"resets {quota.clock(p['resets'], now)}" if p["resets"] and p["left"] < 99.5 else ""
+                    w.setText(f'<span style="color:{color}"><b>{p["left"]:.0f}%</b></span>&nbsp; <span style="color:{GREY}">{resets}</span>')
+                for q in parts:
                     tip.append(" ".join(x for x in (q.get("group", ""), f"{q['name']}: {q['left']:.0f}%") if x)
                                + (f", resets {quota.clock(q['resets'], now)}" if q["resets"] else ""))
-                w.setToolTip("\n".join(tip + [f"As of {quota.clock(a['at'], now)}"]))
-            self.quota.setVisible(bool(agents))
+                for w in cells:
+                    w.setToolTip("\n".join(tip + [f"As of {quota.clock(a['at'], now)}"]))
+            self.b_quota.setVisible(bool(agents))
+            self.b_quota.setIcon(icon("usage", RED if low < 10 else AMBER if low < 25 else ""))
+            self.b_quota.setToolTip("How much of each plan is left" + (f". One is down to {low:.0f}%" if low < 25 else ""))
+            if not agents:
+                self.quota.hide()
 
         def list_now(self):
             try:

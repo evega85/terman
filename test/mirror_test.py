@@ -2,7 +2,7 @@
 import http.client, json, os, re, ssl, subprocess, sys, tempfile, time
 from pathlib import Path
 HERE = Path(__file__).resolve().parent.parent; sys.path.insert(0, str(HERE)); W = tempfile.mkdtemp(); PORT = 20000 + os.getpid() % 20000; L = f"terman-mirror-{os.getpid()}"
-os.environ.update(TERMAN_STATE=W, TERMAN_TMUX=f"tmux -L {L}", TERMAN_MIRROR_PORT=str(PORT), TERMAN_MIRROR_BIND="127.0.0.1"); os.environ.pop("TMUX", None)
+os.environ.update(TERMAN_STATE=W, TERMAN_TMUX=f"tmux -L {L}", TERMAN_MIRROR_PORT=str(PORT), TERMAN_QUOTA="off", TERMAN_MIRROR_BIND="127.0.0.1"); os.environ.pop("TMUX", None)
 import mirror, core
 bad = 0
 def ok(c, what):
@@ -49,6 +49,10 @@ try:
     ok(call("/scroll", {"pane": full, "turns": 2})[1]["ok"] and call("/scroll", {"pane": full, "turns": -1})[1]["ok"], "scrolls a full-screen program"); time.sleep(0.4)
     ok(got() == b"\x1b[<64;45;10M" * 2 + b"\x1b[<65;45;10M", f"with turns of the mouse wheel {got()}")
     ok(call("/scroll", {"pane": demo, "turns": 2})[1]["ok"] is False and call("/scroll", {"pane": full, "turns": "2"})[0] == 400, "nothing is sent to a plain terminal")
+    order = lambda: [c["pane"] for c in call("/chats")[1]["chats"]]; was = order(); turned = was[::-1]
+    ok(call("/order", {"panes": [*turned, "%99", turned[0]]})[1]["ok"] and order() == turned, "keeps your order, whatever else is sent along"); T("send-keys", "-t", demo, "true", "Enter"); ok(order() == turned, "and it stays")
+    T("new-session", "-d", "-s", "late", "cat"); late = T("display", "-p", "-t", "late", "#{pane_id}").strip(); ok(order() == [late, *turned], "a new terminal comes first"); T("kill-session", "-t", "late")
+    ok(call("/order", {"panes": "%1"})[0] == 400 and call("/order", {"panes": [1]})[0] == 400 and order() == turned, "nonsense changes nothing"); keep, cookie = cookie, ""; ok(call("/order", {"panes": was})[0] == 401, "only from a paired phone"); cookie = keep
     def photo(data, kind="application/octet-stream"):
         c = http.client.HTTPSConnection("127.0.0.1", PORT, context=ssl._create_unverified_context(), timeout=10); c.request("POST", "/photo", data, {"Content-Type": kind, "Cookie": cookie}); r = c.getresponse(); return r.status, json.loads(r.read())
     JPG = b"\xff\xd8\xff" + b"x" * 500; st, ph = photo(JPG); f = Path(W) / "photos" / ph.get("name", "x"); ok(st == 200 and f.read_bytes() == JPG and f.stat().st_mode & 0o077 == 0, "keeps a photo, private")
@@ -73,6 +77,26 @@ try:
             g.on("pageerror", lambda e: errs.append(str(e))); g.goto(f"https://127.0.0.1:{PORT}/"); g.click("#ask"); g.wait_for_selector("#number:visible"); g.screenshot(path=out / "pair.png")
             ok(g.text_content("#number") == mirror.waiting()["number"], "page: shows the number"); mirror.answer(mirror.waiting()["id"], True)
             g.wait_for_selector(".chat"); g.screenshot(path=out / "list.png"); ok(g.locator(".chat").count() == 3, "page: lists the terminals")
+            new = ["a"]
+            def other(r): a = r.fetch(); r.fulfill(response=a, json={**a.json(), "page": new[0]})
+            def fresh():
+                for _ in range(50):
+                    try:
+                        if not g.evaluate("window.old"): return
+                    except Exception: pass      # just loading
+                    time.sleep(0.2)
+                ok(False, "page: never loaded again")
+            box = lambda s: g.evaluate("s=>{document.querySelector('#text').value=s}", s)
+            g.route("**/chats", other); g.reload(); g.wait_for_selector(".chat"); g.evaluate("window.old=1"); time.sleep(3.5); ok(g.evaluate("window.old") == 1, "page: stays while nothing is new"); box("mine")
+            new[0] = "b"; time.sleep(4); ok(g.evaluate("window.old") == 1, "page: a newer one waits for what you typed"); box(""); fresh(); g.wait_for_selector(".chat"); ok(True, "page: and then loads itself")
+            g.locator(".chat", has_text="tmp").first.click(); g.wait_for_selector("#screen:visible"); time.sleep(0.5); new[0] = "c"; g.evaluate("window.old=1;document.dispatchEvent(new Event('visibilitychange',{bubbles:true}))"); fresh(); g.wait_for_selector("#wrap:visible"); ok(g.evaluate("!!open"), "page: also in a chat, which opens again")
+            time.sleep(0.5); g.go_back(); g.wait_for_selector(".chat"); ok(g.evaluate("open") is None, "page: Back still goes to the list"); g.unroute_all(behavior="ignoreErrors"); g.reload(); g.wait_for_selector(".chat")
+            d = x.new_cdp_session(g); kept = lambda: [t["pane"] for t in core.arranged(core.terminals(plain=False))]; rows = lambda: g.evaluate("[...document.querySelectorAll('.row')].map(r=>r.dataset.pane)"); a = rows(); finger = lambda kind, y: d.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [] if y is None else [{"x": at["x"] + 20, "y": y}]})
+            at = g.locator(".grip").first.bounding_box(); y = at["y"] + 20; finger("touchStart", y)
+            for i in range(1, 16): finger("touchMove", y + i * 11); time.sleep(0.02)
+            g.screenshot(path=out / "drag.png"); time.sleep(3.5); mid = rows(); finger("touchEnd", None); time.sleep(0.5); b2 = rows()
+            ok(mid == b2 == [a[1], a[2], a[0]], f"page: a terminal follows the finger down, also while the list is refreshed {a} {b2}"); ok(kept() == b2, "page: and the computer keeps it"); time.sleep(3.5); ok(rows() == b2 and g.locator(".held").count() == 0, "page: it stays there")
+            g.locator(".grip").last.focus(); g.keyboard.press("ArrowUp"); time.sleep(0.5); ok(kept() == [a[1], a[0], a[2]], "page: also with the arrow keys"); ok(g.evaluate("open") is None, "page: moving does not open it")
             g.locator(".chat", has_text="tmp").first.click(); g.locator("#screen", has_text="red-42").wait_for(); g.fill("#text", "ls --color /usr; echo from-phone"); g.click("#send")
             g.locator("#screen", has_text=re.compile("from-phone.*from-phone", re.S)).wait_for(); time.sleep(0.6); g.screenshot(path=out / "chat.png")
             ok(int(size()) < 70 and g.evaluate("document.querySelector('#wrap').scrollWidth<=document.querySelector('#wrap').clientWidth+2"), f"page: fits the phone ({size()} letters wide)")

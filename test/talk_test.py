@@ -3,7 +3,7 @@ import http.client, json, os, re, shutil, ssl, subprocess, sys, tempfile, time, 
 from pathlib import Path
 HERE = Path(__file__).resolve().parent.parent; W = Path(tempfile.mkdtemp()); PORT = 20000 + os.getpid() % 20000; L = f"terman-talk-{os.getpid()}"
 os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(Path.home() / ".cache/ms-playwright")); os.environ.pop("TMUX", None)
-os.environ.update(HOME=str(W), TERMAN_STATE=str(W / "state"), TERMAN_TMUX=f"tmux -L {L}", TERMAN_MIRROR_PORT=str(PORT), TERMAN_MIRROR_BIND="127.0.0.1"); sys.path.insert(0, str(HERE))
+os.environ.update(HOME=str(W), TERMAN_STATE=str(W / "state"), TERMAN_TMUX=f"tmux -L {L}", TERMAN_MIRROR_PORT=str(PORT), TERMAN_QUOTA="off", TERMAN_MIRROR_BIND="127.0.0.1"); sys.path.insert(0, str(HERE))
 import core, mirror, talk
 bad = 0
 def ok(c, what):

@@ -11,7 +11,7 @@ A small terminal manager for Linux, made for people who run many AI coding chats
 - **Compact:** has an idle chat shorten its own history.
 - **Auto-close (off at first):** closes hidden chats that have been idle for a time you choose, or sooner when memory runs low. Never one that is on screen, working, waiting for you, has an unsent message, or is set to Keep open.
 - **On your phone (off at first):** see your chats on your phone and type in them, see below.
-- **Quota left:** how much of your Claude Code, Codex and agy plans is left, and when it resets.
+- **Quota left ($ button):** how much of your Claude Code, Codex and agy plans is left, and when it resets.
 - **Your terminal program:** Warp, WezTerm, Konsole or Kitty. New terminal > Open in.
 - **Marks in tab names (optional):** ⏳ working, ✅ done, 🔴 needs you, 🔵 done but background work still runs. With a sound if you like.
 
@@ -49,11 +49,15 @@ You see the live screen of every chat and terminal that runs in tmux, with a box
 the chat as wide as the phone while you look at it, also on the computer; it goes back when you leave it or type at the computer.
 
 - Swipe to scroll back, also in Claude Code; **Newest** jumps back to the end.
-- **Claude chats open as messages:** your messages in bubbles, answers as normal text, and what Claude did in one line you can open. When it asks
+- **Claude and Hermes chats open as messages:** your messages in bubbles, answers as normal text, and what was done in one line you can open. When it asks
   something, you see the whole question and press your choice. The Terminal button shows the real screen; other agents and terminals always open there.
-  TerMan reads this from the files Claude Code keeps of its chats and never changes them.
+  TerMan reads this from what Claude Code and Hermes Agent keep of their chats and never changes it.
+- When the chat suggests your next message, it stands above the box: tap it to edit it in the box, or press Send with an empty box to send it as it is.
+- What you send while a chat works waits on the computer until that turn is done. Until then you can edit it, remove it or send it now.
+- Each chat has the sign and colour of its agent. The $ button shows what is left of each plan, for 5 hours and for the week; it turns red when one runs low.
+- Drag the two lines at the right of a chat to put the list in your own order. New ones come first.
 - The copy icon is on your own messages, on every answer, and on each box with code or a prompt.
-- The camera button adds photos to a message for Claude Code or Antigravity. They are made smaller first, which also leaves out where they
+- The camera button adds photos to a message for Claude Code, Antigravity or Hermes Agent. They are made smaller first, which also leaves out where they
   were taken, and TerMan deletes its copies after about a month.
 - A phone you allow can do everything you can do in those terminals. Lost it? Phone button > Forget phones.
 - Only devices on your own network can reach it, over https. It does not go through anyone's server, so it does not work away from home.
@@ -78,7 +82,7 @@ Build it with `android/build.sh` (Android SDK and a JDK, no Gradle) and install 
 - Shared as is. Bug reports are welcome, but answers may be slow.
 
 TerMan itself sends nothing to the internet: it talks to tmux, your terminal program and your desktop, and to your phone if you turn that on.
-For Quota left it runs `claude /usage` and `agy usage` every ten minutes while the window is open; those ask Anthropic and Google, as the
+For Quota left it runs `claude /usage` and `agy usage` every ten minutes while the window or the list on the phone is open; those ask Anthropic and Google, as the
 programs always do. Turn it off with `"quota": false` in `~/.local/state/terman/settings.json`.
 It is not made by or connected to Anthropic, Google or the makers of the terminal programs.
 
@@ -89,7 +93,9 @@ test/run.sh /tmp/terman-test        # the window
 python3 test/auto_test.py           # auto-close rules
 python3 test/quota_test.py          # quota figures
 TERMAN_PORT=18557 android/build.sh && python3 android/test.py emulator-5554      # the Android app, on an emulator only
+TERMAN_PORT=18557 android/build.sh && python3 android/hint_test.py emulator-5554 # the suggested next message there
 python3 test/talk_test.py           # chats as messages; with a folder and Playwright also the page
+python3 test/hermes_talk_test.py    # the same with the real Hermes Agent
 python3 test/mirror_test.py         # phone mirror; with a folder and Playwright also its page
 python3 test/agent_mark_test.py     # tab marks
 python3 test/opencode_mark_test.py  # tab marks in the real OpenCode

@@ -1,7 +1,9 @@
-"""A Claude chat as messages, for the phone: read from the file Claude Code keeps of it (~/.claude/projects/*/<id>.jsonl), never written to.
-That file is Claude Code's own and may change with any version: what is not understood is left out, and the terminal view always works."""
-import hashlib, json, os, re, threading
+"""A Claude or Hermes chat as messages, for the phone: read from what the program itself keeps of it, never written to. Claude Code has a file for
+each chat (~/.claude/projects/*/<id>.jsonl), Hermes Agent one database for each profile (state.db). Both are their own and may change with any
+version: what is not understood is left out, and the terminal view always works."""
+import hashlib, json, os, re, sqlite3, threading
 from pathlib import Path
+from urllib.parse import quote
 
 PROJECTS = Path.home() / ".claude/projects"
 FIRST = 4_000_000       # bytes read from the end at first; files can be 100 MB
@@ -160,22 +162,235 @@ class Talk:
             return dict(did=s["did"], out=s["out"]) if s else None
 
 
+# --- Hermes Agent -----------------------------------------------------------------------------------------------------
+def hermes_label(name, i):
+    """What a step does, in one line."""
+    if name == "terminal":
+        return one(i.get("command"))
+    if name in ("read_file", "write_file", "patch"):
+        return {"read_file": "Read ", "write_file": "Wrote "}.get(name, "Changed ") + Path(str(i.get("path") or "a file")).name
+    if name == "search_files":
+        return one(f"Searched for {i.get('pattern', '')}")
+    if name == "delegate_task":
+        return one("Helper: " + " / ".join(str(t.get("goal", "")) for t in i.get("tasks") or [] if isinstance(t, dict)))
+    if name in ("web_search", "web_extract"):
+        return one(f"Web: {i.get('query') or ', '.join(map(str, i.get('urls') or []))}")
+    if name == "vision_analyze":
+        return one(f"Looked at {Path(str(i.get('image_url') or 'a picture')).name}")
+    if name in ("execute_code", "browser_exec"):
+        first = str(i.get("code") or "").strip().split("\n")[0]
+        return one(first[1:] if first.startswith("#") else "Ran some Python")
+    if name == "tool_call":
+        return one(", ".join(label(str(c.get("name")), {}) for c in i.get("calls") or [] if isinstance(c, dict)) or "Used a tool")
+    if name.startswith("mcp__"):
+        return label(name, i)
+    return one(f"{name.replace('_', ' ')} {i.get('name') or i.get('query') or ''}")
+
+
+def hermes_said(text):
+    """Your own words in a message, without what Hermes wraps around them, and how many pictures."""
+    text = re.sub(r"^\[OUT-OF-BAND USER MESSAGE[^\n]*\]\n|\n?\[/OUT-OF-BAND USER MESSAGE\]\s*$", "", text)
+    text, a = re.subn(r"(?s)\[The user attached an image\..*?\]\n\[If you need a closer look[^\n]*\]", "", text)
+    text, b = re.subn(r"(?m)^\[Image attached at: [^\n]*\]$", "", text)
+    text, c = re.subn(r"\S*/photos/photo-\d{8}-\d{6}-[0-9a-f]{8}\.(?:jpg|png)", "", text)      # ours, see mirror.store
+    return re.sub(r"(?m)^\[screenshot\]$", "", text).strip(), a + b + c
+
+
+class Hermes:
+    """The same as Talk, from Hermes's database."""
+    ROWS = 400
+
+    def __init__(self, sid, home):
+        self.sid, self.lock, self.rows = sid, threading.Lock(), self.ROWS
+        self.db = sqlite3.connect(f"file:{quote(str(home / 'state.db'))}?mode=ro", uri=True, timeout=3, check_same_thread=False, isolation_level=None)
+        self.key, self.more, self.items, self.steps = None, False, [], {}
+
+    def turn(self):
+        """When the turn that runs now began; 0 when none does."""
+        with self.lock:
+            return (self.db.execute("SELECT turn_started_at FROM sessions WHERE id=?", (self.sid,)).fetchone() or (0,))[0] or 0
+
+    def fresh(self, want):
+        with self.lock:
+            # new messages move the highest id, going back to an earlier one the count, a change in place the revision
+            key = self.db.execute("SELECT transcript_revision, (SELECT max(id) FROM messages WHERE session_id=s.id), "
+                                  "(SELECT count(*) FROM messages WHERE session_id=s.id AND active=1) FROM sessions s WHERE id=?", (self.sid,)).fetchone()
+            if key == self.key and (len(self.items) >= want or not self.more):
+                return
+            self.load()
+            while len(self.items) < want and self.more:
+                self.rows *= 4
+                self.load()
+            self.key = key
+
+    def load(self):
+        # What was summed up stays readable (compacted). A message can be there twice then, with the same place: the newest copy counts.
+        # Of a tool's answer only the ends, to see if it worked; detail() gets the rest.
+        rows = self.db.execute("""SELECT display_order, role, CASE WHEN role='tool' AND coalesce(tool_name,'')!='clarify' AND length(content)>800
+            THEN substr(content,1,400)||substr(content,-400) ELSE content END, tool_calls, tool_call_id, display_kind, display_metadata, timestamp, _compressed_summary
+            FROM messages WHERE session_id=? AND (active=1 OR compacted=1) ORDER BY display_order DESC, active DESC, id DESC LIMIT ?""", (self.sid, self.rows)).fetchall()
+        self.more, self.items, self.steps, seen, keep = len(rows) == self.rows, [], {}, set(), []
+        for place, role, text, calls, call, kind, meta, at, summary in rows:
+            try:
+                meta = json.loads(meta or "{}")
+            except ValueError:
+                meta = {}
+            if place in seen or "compaction_inflight_task_restatement" in meta or meta.get("model_only"):
+                continue
+            seen.add(place)
+            keep.append((place, role, text or "", calls, call, kind, meta, at, summary))
+        for row in reversed(keep):
+            try:
+                self.add(*row)
+            except (ValueError, TypeError, AttributeError, KeyError):
+                continue
+
+    def put(self, place, k, **more):
+        self.items.append(dict(id=f"{place}:{k}:{more.get('step', '')}", k=k, **more))
+
+    def add(self, place, role, text, calls, call, kind, meta, at, summary):
+        if summary:
+            if role == "user" and not (self.items and self.items[-1].get("sum")):
+                self.put(place, "line", text="Hermes summed up everything above to make room", sum=True)
+        elif role == "user":
+            self.user(place, text, kind, meta, at)
+        elif role == "assistant":
+            if kind == "failed_turn":
+                self.put(place, "line", text=one(text, 300))
+                if meta.get("error"):
+                    self.put(place, "line", text=one(meta["error"], 300), step="why")
+            elif meta.get("interrupted"):
+                self.put(place, "line", text="You stopped it")
+            elif text.strip() and text.strip() != "[SILENT]":
+                self.put(place, "say", text=text[:60000])
+            for c in json.loads(calls or "[]"):
+                self.step(place, c["id"], c["function"]["name"], c["function"].get("arguments"))
+        elif role == "tool" and call in self.steps:
+            item = self.steps[call]["item"]
+            bad = re.search(r'"exit_code": (?!0\b)-?\d', text[-400:]) or re.match(r'\{"error": "|\{"success": false', text)
+            item["done"] = "bad" if bad else "ok"
+            if item["k"] == "ask":
+                said = [r.get("user_response") for r in json.loads(text)["responses"]]
+                item["answer"] = one(", ".join(", ".join(map(str, a)) if isinstance(a, list) else str(a) for a in said if a) or "No answer", 600)
+
+    def user(self, place, text, kind, meta, at):
+        typed = meta.get("presentation") == "user" or kind == "steer"
+        if kind == "hidden":
+            return
+        if kind == "internal_notification":
+            return self.put(place, "say", text=text[:60000])
+        if skill := re.match(r'\[IMPORTANT: The user has invoked the "([^"]+)"', text):
+            return self.put(place, "me", text="/" + skill[1], pics=0, at=int(at * 1000))
+        if kind == "async_delegation_complete" or not typed and text.startswith("[ASYNC DELEGATION"):
+            return self.put(place, "line", text="A helper reported back")
+        if kind == "process_complete" or not typed and text.startswith("[IMPORTANT:"):
+            return self.put(place, "line", text="A background job reported back")
+        if kind not in (None, "steer") or not typed and text.startswith(("[System:", "[STILL IN PROGRESS")):
+            return
+        text, pics = hermes_said(str(meta.get("typed_ask") or text))
+        if text or pics:
+            self.put(place, "me", text=text[:60000], pics=pics, at=int(at * 1000))
+
+    def step(self, place, key, name, args):
+        try:
+            i = json.loads(args or "{}")
+        except ValueError:
+            i = {}
+        i = i if isinstance(i, dict) else {}
+        if name == "clarify":
+            self.put(place, "ask", text="\n".join(str(q.get("question", "")) for q in i.get("questions") or [] if isinstance(q, dict)), step=key, done="")
+        else:
+            self.put(place, "do", text=hermes_label(name, i), step=key, done="")
+        did = i.get("command") if name == "terminal" else i.get("code") if name in ("execute_code", "browser_exec") else None
+        self.steps[key] = dict(item=self.items[-1], did=str(did or json.dumps(i, indent=1, ensure_ascii=False))[:CUT])
+
+    def last(self, want):
+        with self.lock:
+            return dict(items=[dict(i) for i in self.items[-want:]], more=self.more or len(self.items) > want, queued=[])
+
+    def detail(self, key):
+        with self.lock:
+            s = self.steps.get(key)
+            if not s:
+                return None
+            out = (self.db.execute("SELECT content FROM messages WHERE session_id=? AND tool_call_id=? AND role='tool' ORDER BY id DESC LIMIT 1", (self.sid, key)).fetchone() or ("",))[0] or ""
+            try:
+                d = json.loads(out)
+                out = "\n".join(str(d[k]) for k in ("output", "content", "error") if d.get(k)) or out
+            except (ValueError, TypeError, AttributeError):
+                pass
+            return dict(did=s["did"], out=out[:CUT])
+
+
 talks, talks_lock = {}, threading.Lock()
 
 
-def of(sid):
-    """The chat with this id, or None before its first message."""
-    if not re.fullmatch(r"[0-9a-f-]{36}", str(sid)):
-        return None
+def keep(key, make):
+    """The last few chats stay read."""
     with talks_lock:
-        if sid not in talks:
-            found = next(PROJECTS.glob(f"*/{sid}.jsonl"), None)
-            if not found:
+        if key not in talks:
+            new = make()
+            if not new:
                 return None
             while len(talks) >= 4:
                 talks.pop(next(iter(talks)))
-            talks[sid] = Talk(found)
-        return talks[sid]
+            talks[key] = new
+        return talks[key]
+
+
+def of(sid):
+    """The Claude chat with this id, or None before its first message."""
+    if not re.fullmatch(r"[0-9a-f-]{36}", str(sid)):
+        return None
+    return keep(sid, lambda: (found := next(PROJECTS.glob(f"*/{sid}.jsonl"), None)) and Talk(found))
+
+
+def hermes(sid, home):
+    """The Hermes chat with this id in this profile. Raises sqlite3.Error when its database cannot be read."""
+    return keep((sid, home), lambda: Hermes(sid, home)) if sid and home else None
+
+
+def panel(text, asking=False):
+    """The same as card(), for Hermes: a box just above its input line, with a hint and mostly a countdown under it. None when there is no such box.
+    asking: Hermes itself says that it waits for you. free: it wants typed words, so a message is the answer."""
+    lines = text.rstrip().splitlines()
+    end = next((n for n in range(len(lines) - 1, -1, -1) if re.match(r"╰─{8,}╯", lines[n])), None)
+    under = [l for l in lines[end + 1:] if l.strip()] if end is not None else []
+    if not under or len(under) > 8 or not under[0].startswith("  ") or not (asking or re.search(r"\(\d+s\)\s*$", under[0])):
+        return None
+    top = next((n for n in range(end - 1, -1, -1) if lines[n].startswith("╭─")), None)
+    rows = [re.sub(r"^│ ?|\s*│\s*$", "", l) for l in lines[0 if top is None else top + 1:end]]
+    free = any(re.match(r"\s*✎", l) for l in under)
+    starts = {n: c for n, l in enumerate(rows) if (c := re.match(r"(\s*(?:❯ )?\s*)(?:\[([ x])\] )?\[?(\d)[.\]] (.*)", l))}
+    at = next((n for n in sorted(starts, reverse=True) if "❯" in starts[n][1]), None)
+    options, first, past = [], len(rows), len(rows)
+    if at is not None:
+        # the row with the arrow is a choice; its neighbours are those that start in the same column and count on
+        wide, mine = len(starts[at][1]), [at]
+        same = [n for n in starts if len(starts[n][1]) == wide]
+        for step in (-1, 1):
+            n = at
+            while (near := next((m for m in (reversed(same) if step < 0 else same) if (m - n) * step > 0), None)) is not None and int(starts[near][3]) == int(starts[n][3]) + step:
+                mine.append(near)
+                n = near
+        mine.sort()
+        first = mine[0]
+        for n in mine:
+            past, words = n + 1, [starts[n][4]]
+            while past < len(rows) and past not in starts and rows[past].strip() and len(rows[past]) - len(rows[past].lstrip()) > wide:
+                words.append(rows[past].strip())
+                past += 1
+            tick = starts[n][2]
+            options.append(dict(key=starts[n][3], text=({"x": "☑ ", " ": "☐ "}.get(tick, "") + " ".join(w.strip() for w in words))[:300], more=""))
+        if options[0]["key"] != "1":
+            options = []
+        elif any(starts[n][2] for n in mine):      # several can be ticked, Enter sends them
+            options.append(dict(key="Enter", text="Done", more=""))
+    body = "\n\n".join(p for p in ("\n".join(rows[:first]).strip("\n"), "\n".join(rows[past:]).strip("\n")) if p.strip())
+    if free and options:      # "Other" was picked: the other choices still help to read the question, but no longer answer it
+        body += "\n\n" + "\n".join(o["text"] for o in options if o["key"] != "Enter")
+        options = []
+    return dict(text=body, cut=top is None, options=options, free=free, tag=hashlib.sha256(json.dumps([body, options, free]).encode()).hexdigest()[:16])
 
 
 def card(text):

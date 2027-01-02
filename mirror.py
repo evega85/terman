@@ -8,7 +8,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import core, talk
+import core, quota, talk
+from sqlite3 import Error as NoDatabase
 
 PORT = int(os.environ.get("TERMAN_MIRROR_PORT", 8557))
 DIR = core.STATE / "mirror"
@@ -119,9 +120,27 @@ def collect(ask_id, ip):
 
 
 # --- the terminals --------------------------------------------------------------------------------------------------
+figures = {"busy": False}
+
+
+def look_up_quota():
+    """New figures when the saved ones are old, also while the TerMan window is closed. In the background: asking the agents takes seconds."""
+    def run():
+        try:
+            quota.get()
+        except Exception as e:      # only the figures stay old
+            print("terman-mirror: quota", repr(e), file=sys.stderr)
+        figures["busy"] = False
+    with lock:
+        if figures["busy"] or not quota.on() or time.time() - core.load("quota.json", {}).get("looked", 0) < quota.EVERY:
+            return
+        figures["busy"] = True
+    threading.Thread(target=run, daemon=True).start()
+
+
 def chats():
     keep = ("pane", "title", "agent", "kind", "shown", "busy", "state", "unsent")
-    return [{**{k: t[k] for k in keep}, "folder": Path(t["folder"]).name, "talk": t["agent"] == "claude" and bool(t["sid"])} for t in core.terminals(plain=False)]
+    return [{**{k: t[k] for k in keep}, "folder": Path(t["folder"]).name, "talk": t["agent"] in ("claude", "hermes") and bool(t["sid"])} for t in core.arranged(core.terminals(plain=False))]
 
 
 def tmux(*cmd):
@@ -140,21 +159,180 @@ def there(pane):
 
 
 owners = {}
+pending = {}        # what the phone sent to a Hermes at work, by pane: it shows up in the chat only when Hermes takes it in
+stopped = {}        # when Hermes was last told to stop, by pane
 
 
-def claude(pane):
-    """The Claude chat in this pane: its session name and what Claude notes about it, or None."""
+def chat(pane):
+    """The Claude or Hermes chat in this pane: who = (agent, session name, pid) and what the program notes about it, or None."""
     for _ in range(2):
-        t = owners.get(pane)
-        info = core.claude_info(t["pid"], t["start"]) if t and os.path.exists(f"/proc/{t['pid']}") else {}
+        t, info = owners.get(pane), {}
+        if t and core.alive(t):
+            if t["agent"] == "hermes":
+                mark = tmux("display-message", "-p", "-t", pane, "#{@mark}\t#{@mark_at}").stdout.rstrip("\n").partition("\t")
+                info = core.hermes_info(t["pid"], mark[0], mark[2])
+            else:
+                info = core.claude_info(t["pid"], t["start"])
         if info.get("sessionId"):
-            return t["name"], info
-        owners.update({t["pane"]: t for t in core.terminals(plain=False) if t["agent"] == "claude"})
+            return (t["agent"], t["name"], t["pid"]), info
+        owners.update({t["pane"]: t for t in core.terminals(plain=False) if t["agent"] in ("claude", "hermes")})
     return None
 
 
-def question(pane):
-    return talk.card(tmux("capture-pane", "-p", "-t", pane).stdout)
+def reader(who, info):
+    """Its messages, or None before the first one."""
+    return talk.hermes(*core.hermes_note(who[2])) if who[0] == "hermes" else talk.of(info["sessionId"])
+
+
+def question(pane, who, info):
+    """What it asks on its screen now, or None."""
+    waits = info.get("status") == "waiting"
+    if who[0] == "claude" and not waits:
+        return None
+    text = tmux("capture-pane", "-p", "-t", pane).stdout
+    return talk.panel(text, waits) if who[0] == "hermes" else talk.card(text)
+
+
+def stop(pane, who):
+    """End the turn. Claude does that on Esc, Hermes on Ctrl+C; but Hermes itself closes on Ctrl+C when no turn runs, or on a second one
+    within two seconds, and with something typed in its box it only clears that. So look first. True, or why not."""
+    if who[0] != "hermes":
+        return tmux("send-keys", "-t", pane, "Escape").returncode == 0
+    if core.unsent(who[1]):
+        return "draft"
+    t = talk.hermes(*core.hermes_note(who[2]))
+    with lock:
+        if time.time() - stopped.get(pane, 0) < 4 or not t or not t.turn():
+            return True
+        stopped[pane] = time.time()
+        return tmux("send-keys", "-t", pane, "C-c").returncode == 0
+
+
+def whole(pane, who, shown):
+    """All of a suggestion that Hermes shortened: taken into its box with Tab, read there, and the box emptied again. "" when that did not work."""
+    with lock:
+        if whole.known.get(pane, ("",))[0] == shown:
+            return whole.known[pane][1]
+        now = core.suggestion(who[1], who[0])
+        if not now or now["text"] != shown:
+            return ""
+        whole.busy.add(pane)
+        try:
+            tmux("send-keys", "-t", pane, "Tab")
+            end = time.time() + 3
+            while not core.unsent(who[1]) and time.time() < end:
+                time.sleep(0.05)
+            if not core.unsent(who[1]):
+                return ""
+            time.sleep(0.2)
+            rows = tmux("capture-pane", "-p", "-N", "-t", pane).stdout.splitlines()
+            at = max(n for n, l in enumerate(rows) if "❯" in l)
+            text = rows[at].split("❯", 1)[1]
+            for l in rows[at + 1:]:
+                if "───" in l:
+                    break
+                text += l
+            tmux("send-keys", "-t", pane, "C-u")
+            while core.unsent(who[1]) and time.time() < end + 2:
+                time.sleep(0.05)
+        finally:
+            whole.busy.discard(pane)
+        text = " ".join(text.split())
+        if not text.startswith(shown[:-1].rstrip()):
+            return ""
+        whole.known[pane] = (shown, text)
+        return text
+
+
+whole.known, whole.busy = {}, set()
+
+
+def working(who, info):
+    """Is a turn running? Without the marks Hermes's own notes tell."""
+    if info.get("status"):
+        return info["status"] == "busy"
+    t = reader(who, info) if who[0] == "hermes" else None
+    return bool(t and t.turn())
+
+
+class Later:
+    """Messages from the phone for a chat at work. They wait here, where you can still change them or take them out, and go in one by one when its turn
+    is over. Kept on disk, so a restart does not lose them. A message belongs to the program it was sent to: with that gone, it is dropped."""
+    def __init__(self):
+        self.lock, self.free, self.all = threading.RLock(), {}, core.load("later.json", {})
+        threading.Thread(target=self.watch, daemon=True).start()
+
+    def save(self):
+        self.all = {k: v for k, v in self.all.items() if v}
+        core.save("later.json", self.all)
+
+    def add(self, pane, pid, text, photos):
+        with self.lock:
+            self.all.setdefault(pane, []).append(dict(id=secrets.token_hex(6), pid=pid, text=text, photos=photos))
+            self.save()
+
+    def of(self, pane, pid):
+        with self.lock:
+            return [m for m in self.all.get(pane, []) if m["pid"] == pid]
+
+    def take(self, pane, key):
+        """Take it out of the line; None when it is not there any more."""
+        with self.lock:
+            m = next((m for m in self.all.get(pane, []) if m["id"] == key), None)
+            if m:
+                self.all[pane].remove(m)
+                self.save()
+            return m
+
+    def send(self, pane, who, m):
+        """m was taken out just before; back to the front when it could not be typed."""
+        ok = type_in(pane, m["text"], m["photos"], wait=who[0] != "hermes")
+        with self.lock:
+            self.free[pane] = time.time() + 5      # a moment before the chat says that it works
+            if not ok:
+                self.all.setdefault(pane, []).insert(0, m)
+                self.save()
+        if ok and who[0] == "hermes" and m["text"].strip():
+            pending.setdefault(pane, []).append((m["text"], time.time()))
+        touch(pane)
+        return ok
+
+    def look(self, now):
+        for pane in list(self.all):
+            c = chat(pane) if there(pane) else None
+            if not c or not self.of(pane, c[0][2]):
+                with self.lock:
+                    self.all.pop(pane, None)
+                    self.save()
+                continue
+            who, info = c
+            if working(who, info) or question(pane, who, info) or pane in whole.busy or core.unsent(who[1]):
+                self.free[pane] = now + 1.5      # free for a moment before something goes in
+            elif now >= self.free.setdefault(pane, now + 1.5):
+                with self.lock:
+                    m = self.take(pane, self.all[pane][0]["id"]) if self.all.get(pane) else None
+                if m:
+                    self.send(pane, who, m)
+
+    def watch(self):
+        while True:
+            time.sleep(0.5)
+            if not self.all:
+                continue
+            try:
+                self.look(time.time())
+            except Exception as e:      # one bad look must not end the watching
+                print("terman-mirror: later", repr(e), file=sys.stderr)
+
+
+def undelivered(pane, items, busy):
+    """Messages from the phone that are not in the chat yet."""
+    flat = lambda s: "".join(s.split())
+    mine = [(i["at"] / 1000, flat(i["text"])) for i in items if i["k"] == "me"]
+    left = [(text, at) for text, at in pending.get(pane, []) if (busy or time.time() - at < 15) and not any(t > at - 5 and flat(text)[:200] in said for t, said in mine)]
+    if pane in pending:
+        pending[pane] = left
+    return [text for text, _ in left]
 
 
 def screen(pane):
@@ -194,13 +372,14 @@ def store(data):
     return name
 
 
-def attach(pane, name):
-    """Claude Code and agy turn the pasted path of a picture into an attachment. That takes them a moment: wait until it shows."""
+def attach(pane, name, wait):
+    """Claude Code and agy turn the pasted path of a picture into an attachment. That takes them a moment: wait until it shows.
+    Hermes leaves it as it is and takes the picture when the message is sent."""
     count = lambda: len(re.findall(r"\[Image #\d+\]|media attached", tmux("capture-pane", "-p", "-t", pane).stdout))
     before, buf = count(), f"terman-{secrets.token_hex(4)}"
     if tmux("set-buffer", "-b", buf, "--", str(PHOTOS / name)).returncode or tmux("paste-buffer", "-p", "-d", "-b", buf, "-t", pane).returncode:
         return False
-    end = time.time() + 5
+    end = time.time() + (5 if wait else 0)
     while time.time() < end and count() <= before:
         time.sleep(0.1)
     tmux("send-keys", "-t", pane, "Space")      # so the next path or the text does not stick to it
@@ -208,9 +387,9 @@ def attach(pane, name):
     return True
 
 
-def type_in(pane, text, photos=()):
+def type_in(pane, text, photos=(), wait=True):
     """Paste as one piece, so several lines stay one message, then Enter."""
-    if not all([attach(pane, p) for p in photos]):
+    if not all([attach(pane, p, wait) for p in photos]):
         return False
     text = re.sub(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]", "", text.replace("\r\n", "\n").replace("\r", "\n"))
     if text:
@@ -405,10 +584,17 @@ class Handler(BaseHTTPRequestHandler):
         if not self.paired():
             return self.reply({"error": "pair"}, 401)
         if self.path == "/chats":
+            look_up_quota()
             saved = core.load("quota.json", {})
-            return self.reply({"chats": chats(), "quota": saved.get("agents", {}) if core.load("settings.json", {}).get("quota", True) else {}})
+            return self.reply({"page": hashlib.sha256(PAGE.read_bytes()).hexdigest()[:16], "chats": chats(), "quota": saved.get("agents", {}) if core.load("settings.json", {}).get("quota", True) else {}})
         if self.path == "/news":
             return self.reply(news.since(d.get("seq", ""), min(d["hold"], 300) if type(d.get("hold")) is int else 300))
+        if self.path == "/order":
+            now = {t["pane"]: t["key"] for t in core.terminals(plain=False)}
+            if not isinstance(d.get("panes"), list) or not all(isinstance(p, str) for p in d["panes"]):
+                return self.reply({"error": "bad request"}, 400)
+            core.arrange([now[p] for p in dict.fromkeys(d["panes"]) if p in now])
+            return self.reply({"ok": True})
         pane = d.get("pane")
         if not there(pane):
             return self.reply({"error": "gone"}, 404)
@@ -417,9 +603,12 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/talk":
             return self.talk(pane, d)
         if self.path == "/step":
-            c = claude(pane)
-            t = c and talk.of(c[1]["sessionId"])
-            s = t and t.detail(d.get("id"))
+            c = chat(pane)
+            try:
+                t = c and reader(*c)
+                s = t and t.detail(d.get("id"))
+            except NoDatabase:
+                s = None
             return self.reply(s or {"error": "not here"}, 200 if s else 400)
         if self.path == "/leave":
             fit.release(pane)
@@ -427,38 +616,80 @@ class Handler(BaseHTTPRequestHandler):
         photos = d.get("photos", [])
         if self.path == "/type" and isinstance(d.get("text"), str) and isinstance(photos, list) and len(photos) <= 10 \
                 and all(isinstance(p, str) and PHOTO.fullmatch(p) and (PHOTOS / p).is_file() for p in photos):
-            c = claude(pane) if d.get("talk") else None
-            if c and c[1].get("status") == "waiting":      # Enter would answer the question on its screen
+            c = chat(pane)
+            q = question(pane, *c) if c and d.get("talk") else None
+            if q and not (q.get("free") and d["text"].strip() and not photos and d.get("card") == q["tag"]):      # Enter would answer the question on its screen
                 return self.reply({"ok": False, "why": "question"})
-            ok = type_in(pane, d["text"], photos)
+            if d.get("hint") and (not c or (core.suggestion(c[0][1], c[0][0]) or {}).get("text") != d["hint"]):      # its moment has passed
+                return self.reply({"ok": False, "why": "gone"})
+            if c and d.get("talk") and not q and d["text"][:1] not in ("/", "!") and (working(*c) or later.of(pane, c[0][2])):
+                later.add(pane, c[0][2], d["text"], photos)
+                touch(pane)
+                return self.reply({"ok": True})
+            ok = type_in(pane, d["text"], photos, wait=not c or c[0][0] != "hermes")
+            if ok and c and c[0][0] == "hermes" and not q and d["text"].strip() and d["text"][0] not in "/!":
+                pending.setdefault(pane, []).append((d["text"], time.time()))
             touch(pane)
             return self.reply({"ok": ok})
+        if self.path == "/later" and d.get("do") in ("take", "now") and isinstance(d.get("id"), str):
+            c = chat(pane)
+            if c and d["do"] == "now" and question(pane, *c):
+                return self.reply({"ok": False, "why": "question"})
+            m = later.take(pane, d["id"]) if c else None
+            touch(pane)
+            if not m:
+                return self.reply({"ok": False, "why": "gone"})
+            return self.reply({"ok": later.send(pane, c[0], m)} if d["do"] == "now" else {"ok": True, "text": m["text"], "photos": m["photos"]})
+        if self.path == "/whole" and isinstance(d.get("hint"), str):
+            c = chat(pane)
+            return self.reply({"text": whole(pane, c[0], d["hint"]) if c and c[0][0] == "hermes" else ""})
+        if self.path == "/stop":
+            c = chat(pane)
+            ok = stop(pane, c[0]) if c else False
+            touch(pane)
+            return self.reply({"ok": ok is True, "why": ok if isinstance(ok, str) else ""})
         if self.path == "/scroll" and type(d.get("turns")) is int:
             ok = scroll(pane, d["turns"])
             touch(pane)
             return self.reply({"ok": ok})
         if self.path == "/key" and d.get("key") in KEYS:
-            if "card" in d and question(pane)["tag"] != d["card"]:      # another question came up meanwhile
-                return self.reply({"ok": False})
+            if "card" in d:
+                c = chat(pane)
+                q = question(pane, *c) if c else None
+                if not q or q["tag"] != d["card"]:      # another question came up meanwhile
+                    return self.reply({"ok": False})
             ok = tmux("send-keys", "-t", pane, d["key"]).returncode == 0
             touch(pane)
             return self.reply({"ok": ok})
         self.reply({"error": "bad request"}, 400)
 
     def talk(self, pane, d):
-        """The last messages of a Claude chat; answers when something changed, or after 15 seconds."""
+        """The last messages of a chat; answers when something changed, or after 15 seconds."""
         want = min(max(d["want"], 20), 5000) if type(d.get("want")) is int else 80
         end = time.time() + 15
         while True:
-            c = claude(pane)
+            c = chat(pane)
             if not c:
                 return self.reply({"none": True})
-            name, info = c
-            state, t = info.get("status", ""), talk.of(info["sessionId"])
-            if t:
-                t.fresh(want)
-            s = dict(t.last(want) if t else dict(items=[], more=False, queued=[]), state=state, since=info.get("statusUpdatedAt", 0) / 1000,
-                     card=question(pane) if state == "waiting" else None, draft="" if state == "waiting" else core.unsent(name)[:300])
+            who, info = c
+            state, since, q = info.get("status", ""), info.get("statusUpdatedAt", 0) / 1000, question(pane, *c)
+            try:
+                t = reader(*c)
+                if t:
+                    t.fresh(want)
+                if who[0] == "hermes" and t:
+                    if not state and (began := t.turn()):      # without the marks
+                        state, since = "busy", began
+            except NoDatabase as e:      # not as we know it: the terminal view still works
+                print("terman-mirror: hermes", repr(e), file=sys.stderr)
+                return self.reply({"none": True})
+            if who[0] == "hermes":      # its red mark can also mean that the turn failed; then there is nothing to answer
+                state = "waiting" if q else "idle" if state == "waiting" else state
+            s = dict(t.last(want) if t else dict(items=[], more=False, queued=[]), state=state, since=since, card=q, draft="" if q or pane in whole.busy else core.unsent(who[1])[:300],
+                     hint=None if q or state in ("busy", "waiting") else core.suggestion(who[1], who[0]))
+            if who[0] == "hermes":
+                s["queued"] = undelivered(pane, s["items"], state == "busy")
+            s["queued"] = [dict(id="", text=text, pics=0) for text in s["queued"]] + [dict(id=m["id"], text=m["text"], pics=len(m["photos"])) for m in later.of(pane, who[2])]
             tag = hashlib.sha256(json.dumps(s).encode()).hexdigest()[:16]
             if tag != d.get("tag") or time.time() > end:
                 return self.reply({**s, "tag": tag, "now": time.time()} if tag != d.get("tag") else {"tag": tag})
@@ -521,5 +752,5 @@ def certificate():
 
 
 if __name__ == "__main__":
-    fit, news = Fit(), News()
+    fit, news, later = Fit(), News(), Later()
     Server((os.environ.get("TERMAN_MIRROR_BIND", "0.0.0.0"), PORT), certificate()).serve_forever()

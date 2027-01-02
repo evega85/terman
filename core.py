@@ -322,25 +322,25 @@ def agy_info(pid, name, mark, at):
     return dict(name=f"agy: {said}" if said else "agy", sessionId=agy_chat(pid), status=state, statusUpdatedAt=int(at or 0) * 1000), typed or ""
 
 
-def hermes_chat(pid):
-    """The id of the chat this Hermes has open, or "". Hermes notes it for every terminal, in the profile it runs in."""
-    best = (0, "")
+def hermes_note(pid):
+    """(chat id, profile folder) of the chat this Hermes has open, or ("", None). Hermes notes it for every terminal, in the profile it runs in."""
+    best = (0, "", None)
     try:
         note = "tty" + os.readlink(f"/proc/{pid}/fd/0").replace("/", "-")
     except OSError:
-        return ""
+        return "", None
     for f in [HERMES / "terminal-sessions" / note, *HERMES.glob(f"profiles/*/terminal-sessions/{note}")]:
         try:
             d = json.loads(f.read_text())
-            best = max(best, (float(d["ts"]), str(d["session_id"])))
+            best = max(best, (float(d["ts"]), str(d["session_id"]), f.parent.parent), key=lambda b: b[0])
         except (OSError, ValueError, KeyError, TypeError):
             pass
-    return best[1]
+    return best[1:]
 
 
 def hermes_info(pid, mark, at):
     """The same facts as claude_info, for Hermes in tmux. Working or done comes from marks/hermes; no mark yet = unknown. Its name is the tab title."""
-    return dict(name="" if mark else "Hermes", sessionId=hermes_chat(pid), status=MARKS.get(mark, ""), statusUpdatedAt=int(at or 0) * 1000)
+    return dict(name="" if mark else "Hermes", sessionId=hermes_note(pid)[0], status=MARKS.get(mark, ""), statusUpdatedAt=int(at or 0) * 1000)
 
 
 def unsent(name):
@@ -349,10 +349,36 @@ def unsent(name):
     lines = [l for l in out.splitlines() if "❯" in l]
     if not lines:
         return ""
-    text = lines[-1].split("❯", 1)[1]
+    head, text = lines[-1].split("❯", 1)
+    if re.search(r"\x1b\[3m(?!.*\x1b\[(0|23)?m)", head) and not re.match(r"\s*\x1b\[(0|23)?m", text):      # Hermes at work: its hint is slanted from before the arrow on, what you type is not
+        return ""
     if "\x1b[2m" in text or "\x1b[0;2m" in text or "\x1b[3m" in text:      # dim, or slanted in Hermes
         return ""
     return re.sub(r"\x1b\[[0-9;:]*m", "", text).replace("\xa0", " ").strip()
+
+
+def suggestion(name, agent):
+    """The next message this chat suggests in its empty box: dict(text, cut), or None. cut: Hermes shortened it to fit the line.
+    Not the samples of a new chat: Claude's start with Try ", Hermes's lack the Tab it puts behind a real one."""
+    lines = run(*TMUX, "capture-pane", "-e", "-J", "-p", "-t", f"={name}:").stdout.splitlines()
+    at = next((n for n in range(len(lines) - 1, -1, -1) if "❯" in lines[n]), None)
+    if at is None or unsent(name):
+        return None
+    bare = lambda s: re.sub(r"\x1b\[[0-9;:]*m", "", s).replace("\xa0", " ").strip()
+    text = lines[at].split("❯", 1)[1]
+    if agent == "hermes":
+        m = re.fullmatch(r"(.+?) {2}Tab", bare(text))
+        return dict(text=m[1], cut=m[1].endswith("…")) if m else None
+    first = re.split(r"\x1b\[(?:0;)?2m", text, maxsplit=1)
+    if len(first) < 2 or len(bare(first[0])) > 1:      # its cursor can stand on the first letter
+        return None
+    rows = [bare(text)]
+    for l in lines[at + 1:at + 6]:      # a long one goes on below, up to the line under the box
+        if not bare(l) or "───" in l:
+            break
+        rows.append(bare(l))
+    text = " ".join(rows)
+    return None if text.startswith('Try "') else dict(text=text, cut=False)
 
 
 def terminals(plain=True):
@@ -409,6 +435,16 @@ def terminals(plain=True):
                         folder=cwd, pid=lead, start=table.get(lead, (0, "", ""))[2], shown=True,
                         busy=bool(fg), unsent="", mem=memory([p for p, *_ in procs]), used=0, sid="", state="", since=0, keep=False))
     return sorted(out, key=lambda t: (not t["shown"], -t["mem"]))
+
+
+def arranged(items):
+    """In the order you gave them on the phone; new ones come first, where you see them. Without an order of yours: as they are."""
+    place = {k: n for n, k in enumerate(load("order.json", []))}
+    return sorted(items, key=lambda t: place.get(t["key"], -1))
+
+
+def arrange(keys):
+    save("order.json", keys)
 
 
 # --- actions ----------------------------------------------------------------------------------------------------

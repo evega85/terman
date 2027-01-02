@@ -20,15 +20,24 @@ form{display:flex;gap:8px;padding:8px}#photos{display:flex;gap:8px;overflow-x:au
 .ask{border-left:3px solid #d4a72c;padding-left:12px;white-space:pre-wrap}.ask small{display:block}#talkmore{display:block;margin:0 auto 14px}#card{border:1px solid #d4a72c;border-radius:12px;padding:12px}#card pre{font:13px/1.45 "Roboto Mono",Menlo,monospace;white-space:pre-wrap;margin:0 0 10px;max-height:45vh;overflow:auto}#card button small{display:block}#card button{display:block;width:100%;text-align:left;margin-top:8px}
 #work{display:flex;align-items:center;gap:10px;padding:6px 14px;color:#d4a72c;border-top:1px solid #2a2e35}#work span{flex:1}#work button{color:#e6e8eb;padding:4px 14px;min-height:38px}#draft{padding:6px 14px 0;color:#9aa1ab;font-size:13px;margin:0}#down{position:fixed;right:14px;bottom:130px;border-radius:22px;box-shadow:0 2px 10px #000a}
 .box{position:relative}.box pre{margin:0;padding-right:48px;min-height:46px}.copy{color:#9aa1ab;background:none;border:0;padding:9px;min-height:0;line-height:0}.copy.done{color:#3fb950}.copy.bad{color:#f85149}.box .copy{position:absolute;top:4px;right:4px;background:#0f1114}.say>.copy{display:block;margin:-6px 0 0 -9px}.me .copy{color:#a9c0e4;margin:-6px -9px -8px 0}.me .copy.done{color:#7ee787}
+.row{display:flex;align-items:stretch;margin:10px 12px 0;border:1px solid #3a3f48;border-radius:8px;background:#252931}.row .chat{flex:1;min-width:0;width:auto;margin:0;border:0;background:none}.row .chat:active{background:#39404b}
+.grip{flex:none;width:48px;border:0;background:none;color:#9aa1ab;padding:0;line-height:0;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}.row.held{position:relative;z-index:2;background:#333a45;box-shadow:0 8px 20px #0009}
+.logo{flex:none;position:relative;width:38px;height:38px;border-radius:19px;color:#fff;background:#4a505b;display:flex;align-items:center;justify-content:center}.logo svg{width:24px;height:24px}.logo .dot{position:absolute;right:-3px;bottom:-3px;width:14px;height:14px;border-radius:9px;border:2px solid #252931;box-sizing:content-box;width:11px;height:11px}
+.logo.claude{background:#d97757}.logo.hermes{background:#e0b64a;color:#1d1a10}.logo.agy{background:#4b7bec}.logo.codex{background:#e6e8eb;color:#15171b}header .logo,#quota .logo{width:26px;height:26px}header .logo svg,#quota .logo svg{width:17px;height:17px}
+#quota table{width:100%;border-collapse:collapse;font-size:14px}#quota th{font-weight:400;color:#9aa1ab;text-align:left;font-size:12px;padding:0 0 2px}#quota td{padding:4px 12px 4px 0;vertical-align:middle}#quota td:first-child{white-space:nowrap;width:1%}#quota td:first-child .logo{display:inline-flex;vertical-align:middle;margin-right:8px}#quota td small{display:block;font-size:12px}#quota i{display:block;height:4px;border-radius:2px;background:#333842;margin:3px 0 2px;overflow:hidden}#quota i b{display:block;height:100%;background:#3fb950}#quota .low i b{background:#d4a72c}#quota .out i b{background:#f85149}
+.me.queued{opacity:1;background:#1f2f49;border:1px dashed #4d6fa3}.me.queued div{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}.me.queued button{padding:4px 12px;min-height:36px;font-size:14px;background:#2b3f61;border-color:#4d6fa3}
+#usage{border:0;background:none;border-radius:22px;width:44px;padding:0;line-height:0}#usage svg{vertical-align:middle}#usage.low{color:#d4a72c}#usage.out{color:#f85149}#usage[aria-expanded=true]{background:#333a45}#quota[hidden]{display:none}
+#back{border:0;background:none;border-radius:22px;width:44px;padding:0;margin:0 -6px 0 -8px;line-height:0}#back svg{vertical-align:middle}#back:active{background:#39404b}
+#hint{display:block;margin:8px 8px 0;text-align:left;color:#b6bcc5;font-style:italic;border-style:dashed;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation}button{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}#send.down{background:#1f6fe0}#hint.down,#send.long{background:#2f81f7;color:#fff}
 #note{padding:0 14px;color:#f0b429;font-size:14px}
 </style></head><body>
-<header><button id="back" hidden aria-label="Back to the list">‹</button><h1 id="title">TerMan</h1><button id="swap" hidden></button></header>
+<header><button id="back" hidden aria-label="Back to the list"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H5M11.5 5.5L5 12l6.5 6.5"/></svg></button><span id="who" hidden></span><h1 id="title">TerMan</h1><button id="usage" type="button" hidden aria-label="What is left of each plan" aria-expanded="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M17 6.5C16 5 14.3 4.5 12 4.5c-3 0-5 1.3-5 3.6 0 5 10.5 2.5 10.5 7.8 0 2.3-2.3 3.6-5.5 3.6-2.7 0-4.7-.8-5.7-2.6"/></svg></button><button id="swap" hidden></button></header>
 <p id="note" role="status" hidden></p>
 <main id="pair" hidden><p id="pairtext">This phone is not connected to TerMan yet.</p><div id="number" hidden></div><button id="ask" class="main">Connect this phone</button></main>
-<main id="list" hidden><div id="quota"></div><div id="chats"></div></main>
+<main id="list" hidden><div id="quota" hidden></div><div id="chats"></div></main>
 <div id="wrap" hidden><pre id="screen"></pre></div>
 <div id="talk" hidden></div><button id="down" hidden>↓ Newest</button><div id="work" hidden><span></span><button id="stop" type="button">Stop</button></div><p id="draft" hidden></p>
-<div id="keys" hidden><button id="fit" type="button" title="Make this chat as wide as the phone">Fit</button><button id="less" type="button" aria-label="Smaller text">A−</button><button id="more" type="button" aria-label="Larger text">A+</button></div><div id="photos" hidden></div><form id="form" hidden><input id="file" type="file" accept="image/*" multiple hidden><button id="photo" type="button" aria-label="Add a photo"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button><textarea id="text" rows="1" placeholder="Type here" autocomplete="off"></textarea><button id="send" class="main">Send</button></form>
+<div id="keys" hidden><button id="fit" type="button" title="Make this chat as wide as the phone">Fit</button><button id="less" type="button" aria-label="Smaller text">A−</button><button id="more" type="button" aria-label="Larger text">A+</button></div><div id="photos" hidden></div><button id="hint" type="button" title="Tap to put it in the box" hidden></button><form id="form" hidden><input id="file" type="file" accept="image/*" multiple hidden><button id="photo" type="button" aria-label="Add a photo"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button><textarea id="text" rows="1" placeholder="Type here" autocomplete="off"></textarea><button id="send" class="main">Send</button></form>
 <script>
 const $ = id => document.getElementById(id), sleep = ms => new Promise(r => setTimeout(r, ms));
 let open = null, round = 0, size = +localStorage.size || 11, fitOn = localStorage.fit !== '0';
@@ -41,8 +50,9 @@ async function post(path, data, signal) {
 }
 function view(v) {
   $('pair').hidden = v !== 'pair'; $('list').hidden = v !== 'list';
+  $('who').hidden = v !== 'chat'; if (v !== 'list') $('usage').hidden = true;
   for (const id of ['form', 'back']) $(id).hidden = v !== 'chat';
-  for (const id of ['wrap', 'keys', 'talk', 'swap', 'work', 'draft', 'down']) $(id).hidden = true;
+  for (const id of ['wrap', 'keys', 'talk', 'swap', 'work', 'draft', 'down', 'hint']) $(id).hidden = true;
   if (v !== 'chat') { $('title').textContent = 'TerMan'; open = null; }
   if (v !== 'chat') $('photos').hidden = true;
   round++; note('');
@@ -57,22 +67,75 @@ $('ask').onclick = async () => {
   } catch (e) { $('pairtext').textContent = e === 'busy' ? 'Another device is asking right now. Try again in two minutes.' : 'Not connected. Try again.'; }
   $('number').hidden = true; $('ask').disabled = false;
 };
+// --- a newer TerMan on the computer: the Android app keeps this page for days, so it loads itself again. Never while something is typed
+let edition = '';
+function renew(d) {
+  if (!edition) edition = d.page; if (d.page === edition || $('text').value || photos.length || held || $('send').disabled) return false;
+  if (open) sessionStorage.back = open.pane; location.reload(); return true;
+}
+addEventListener('visibilitychange', async () => { if (!document.hidden && open) try { renew(await post('/chats')); } catch (e) { /* the chat itself says when the computer is away */ } });
 // --- the list
 const word = c => c.state === 'waiting' ? 'waiting for your answer' : c.busy ? 'working now' : c.state === 'shell' ? 'background job running' : c.kind === 'chat' ? 'ready' : 'terminal';
+$('usage').onclick = () => { const q = $('quota'); q.hidden = !q.hidden; $('usage').setAttribute('aria-expanded', !q.hidden); if (!q.hidden) $('list').scrollTop = 0; };
+let held = null, moves = 0;       // the row under your finger; how often the order was changed here
+// whose chat it is: a sign and a colour for each, as on the tabs in Warp
+const NAMES = {claude: 'Claude', hermes: 'Hermes', agy: 'Antigravity', codex: 'Codex'};
+const ray = Array.from({length: 12}, (_, n) => { const a = n * Math.PI / 6, r = n % 2 ? 8.6 : 10; return `M${(12 + 2.6 * Math.cos(a)).toFixed(1)} ${(12 + 2.6 * Math.sin(a)).toFixed(1)}L${(12 + r * Math.cos(a)).toFixed(1)} ${(12 + r * Math.sin(a)).toFixed(1)}`; }).join('');
+const SIGNS = {claude: [ray, 2.2], hermes: ['M12 4v18M12 5.5C9 2.5 5.5 3 3 5c2.5 2.5 6 2.5 9 .5M12 5.5C15 2.5 18.5 3 21 5c-2.5 2.5-6 2.5-9 .5M8.5 10.5c0 3 7 3 7 6 0 2-3.5 2.5-3.5 2.5M15.5 10.5c0 3-7 3-7 6 0 2 3.5 2.5 3.5 2.5', 1.7],
+  agy: ['M4 20C8 17 9 4 12 4s4 13 8 16M8.5 14.5h7', 2.2], codex: ['M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9zM8.5 9.5l3 2.5-3 2.5M13 15h3', 1.8], '': ['M5 7l5 5-5 5M12.5 17H19', 2.2]};
+function logo(agent) {
+  const s = document.createElement('span'), g = SIGNS[agent] ? agent : ''; s.className = 'logo ' + g;
+  s.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${SIGNS[g][1]}" stroke-linecap="round" stroke-linejoin="round"><path d="${SIGNS[g][0]}"/></svg>`; return s;
+}
+const GRIP = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 8h16M4 16h16"/></svg>';
+async function reorder() {
+  moves++; const mine = moves;
+  try { await post('/order', {panes: [...$('chats').children].map(r => r.dataset.pane)}); } catch (e) { if (e !== 'pair') note('The new order was not saved. Try again.', true); }
+  if (mine === moves) moves++;      // a list asked for before it was saved is old too
+}
+function grip(row, title) {
+  const g = document.createElement('button'); g.type = 'button'; g.className = 'grip'; g.innerHTML = GRIP; g.setAttribute('aria-label', 'Move ' + title);
+  let y = 0, grab = 0, before = '', frame = 0;
+  const order = () => [...$('chats').children].map(r => r.dataset.pane).join();
+  const place = () => {       // only the neighbours change places: a row that is moved itself would lose the finger
+    row.style.transform = ''; let top = row.getBoundingClientRect().top; const high = row.offsetHeight, want = y - grab;
+    for (let n; (n = row.nextElementSibling) && want + high > n.getBoundingClientRect().top + n.offsetHeight / 2;) { row.before(n); top = row.getBoundingClientRect().top; }
+    for (let p; (p = row.previousElementSibling) && want < p.getBoundingClientRect().top + p.offsetHeight / 2;) { row.after(p); top = row.getBoundingClientRect().top; }
+    row.style.transform = `translateY(${want - top}px)`;
+  };
+  const edge = () => {        // near the top or bottom the list moves along
+    if (held !== row) return; const box = $('list').getBoundingClientRect(), by = y < box.top + 60 ? -8 : y > box.bottom - 60 ? 8 : 0, was = $('list').scrollTop;
+    if (by < 0 || (by > 0 && row.nextElementSibling)) { $('list').scrollTop += by; if ($('list').scrollTop !== was) place(); } frame = requestAnimationFrame(edge);
+  };
+  g.onpointerdown = e => { if (held || e.button) return; e.preventDefault(); held = row; g.setPointerCapture(e.pointerId); y = e.clientY; grab = y - row.getBoundingClientRect().top; before = order(); row.classList.add('held'); frame = requestAnimationFrame(edge); };
+  g.onpointermove = e => { if (held === row) { y = e.clientY; place(); } };
+  g.onpointerup = g.onpointercancel = g.onlostpointercapture = () => { if (held !== row) return; held = null; cancelAnimationFrame(frame); row.style.transform = ''; row.classList.remove('held'); if (order() !== before) reorder(); };
+  g.onkeydown = e => { const n = e.key === 'ArrowUp' ? row.previousElementSibling : e.key === 'ArrowDown' ? row.nextElementSibling : null; if (!n) return; e.preventDefault(); e.key === 'ArrowUp' ? row.after(n) : row.before(n); reorder(); };
+  g.oncontextmenu = e => e.preventDefault(); return g;
+}
 async function list() {
   view('list'); const me = round;
   while (me === round) {
     if (!document.hidden) try {
-      const d = await post('/chats'); if (me !== round) return; note(photos.length || $('text').value ? 'Tap the chat it is for.' : '');
+      const moved = moves, d = await post('/chats'); if (me !== round) return; if (renew(d)) return; if (held || moved !== moves) { await sleep(300); continue; } note(photos.length || $('text').value ? 'Tap the chat it is for.' : '');
+      const at = document.activeElement, on = at && at.className === 'grip' ? at.parentNode.dataset.pane : '';
       $('chats').replaceChildren(...d.chats.map(c => {
         const b = document.createElement('button'), dot = document.createElement('span'), box = document.createElement('div'), t = document.createElement('b'), s = document.createElement('small');
         b.className = 'chat'; dot.className = 'dot ' + (c.state === 'waiting' ? 'waiting' : c.busy ? 'busy' : c.kind === 'chat' ? 'idle' : ''); t.textContent = c.title;
-        s.textContent = [word(c), c.folder, c.shown ? 'on screen' : 'hidden', c.unsent && 'has an unsent message'].filter(Boolean).join('  ·  ');
-        box.append(t, s); b.append(dot, box); b.onclick = () => chat(c); return b; }));
+        s.textContent = [NAMES[c.agent] || c.agent, word(c), c.folder, c.shown ? 'on screen' : 'hidden', c.unsent && 'has an unsent message'].filter(Boolean).join('  ·  ');
+        const sign = logo(c.agent); if (c.kind === 'chat') sign.append(dot); box.append(t, s); b.append(sign, box); b.onclick = () => chat(c);
+        const row = document.createElement('div'); row.className = 'row'; row.dataset.pane = c.pane; row.append(b); if (d.chats.length > 1) row.append(grip(row, c.title)); return row; }));
+      if (on) { const r = [...$('chats').children].find(r => r.dataset.pane === on); if (r && r.lastChild.className === 'grip') r.lastChild.focus(); }
       if (!d.chats.length) $('chats').textContent = 'No chats are open.';
-      $('quota').replaceChildren(...Object.entries(d.quota).map(([k, a]) => {
-        const s = document.createElement('small'), now = Date.now() / 1000, own = a.parts.filter(p => k !== 'agy' || (p.group || '').includes('Gemini'));
-        s.textContent = `${{claude: 'Claude', codex: 'Codex'}[k] || k} ${Math.round(Math.min(...own.map(p => p.resets && p.resets <= now ? 100 : p.left)))}% left`; return s; }));
+      let least = 100; const now = Date.now() / 1000, rows = Object.entries(d.quota).map(([k, a]) => {
+        const tr = el('tr', '', el('td', '', logo(k), NAMES[k] || k)), mine = a.parts.filter(p => k !== 'agy' || (p.group || '').includes('Gemini')), own = mine.length ? mine : a.parts;
+        for (const name of ['5 hours', 'Week']) {
+          const p = own.find(p => p.name === name), td = el('td'); tr.append(td); if (!p) { td.textContent = '–'; continue; }
+          const full = p.resets && p.resets <= now, left = Math.round(full ? 100 : p.left), bar = el('b'), t = new Date(p.resets * 1000); bar.style.width = left + '%'; least = Math.min(least, left); td.className = left < 10 ? 'out' : left < 30 ? 'low' : '';
+          td.append(left + '% left', el('i', '', bar), el('small', '', full || !p.resets || left > 99 ? 'full' : 'resets ' + (p.resets - now > 72000 ? t.toLocaleDateString([], {weekday: 'short'}) + ' ' : '') + t.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})));
+        } return tr; });
+      $('usage').hidden = !rows.length; $('usage').className = least < 10 ? 'out' : least < 30 ? 'low' : ''; if (!rows.length) $('quota').hidden = true;
+      $('quota').replaceChildren(...rows.length ? [el('table', '', el('tr', '', el('th'), el('th', '', '5 hours'), el('th', '', 'Week')), ...rows)] : []);
     } catch (e) { if (e === 'pair') return; note('No connection to the computer. Trying again…'); }
     await sleep(3000);
   }
@@ -149,7 +212,7 @@ $('wrap').addEventListener('wheel', e => { if (pull(-e.deltaY, 33)) e.preventDef
 let cut = null, shape = null;
 function look() { $('screen').style.fontSize = size + 'px'; $('fit').classList.toggle('on', fitOn); shape = null; cut && cut.abort(); }
 async function chat(c) {
-  view('chat'); open = c; $('photo').hidden = c.kind !== 'chat'; strip(); $('title').textContent = c.title; $('screen').replaceChildren(); look();
+  view('chat'); open = c; $('photo').hidden = c.kind !== 'chat'; strip(); $('title').textContent = c.title; $('who').replaceChildren(logo(c.agent)); $('who').hidden = false; $('who').title = NAMES[c.agent] || 'Terminal'; $('screen').replaceChildren(); look();
   $('swap').hidden = !c.talk; $('swap').textContent = talking(c) ? 'Terminal' : 'Chat';
   if (talking(c)) return talk(c);
   $('wrap').hidden = $('keys').hidden = false;
@@ -168,7 +231,7 @@ async function chat(c) {
     }
   }
 }
-// --- a Claude chat as messages
+// --- a Claude or Hermes chat as messages
 const talking = c => c.talk && localStorage.view !== 'terminal';
 function swap(to) { const c = open; if (!c) return; localStorage.view = to; cut && cut.abort(); if (to === 'chat') post('/leave', {pane: c.pane}).catch(() => {}); chat0(c); }
 $('swap').onclick = () => swap(talking(open) ? 'terminal' : 'chat');
@@ -183,7 +246,7 @@ function inline(s) {
   }
   out.append(s); return out;
 }
-// Copying. A whole reply goes as formatted text for mail and documents, and as Claude wrote it everywhere else
+// Copying. A whole reply goes as formatted text for mail and documents, and as it was written everywhere else
 function copier(name, text, rich) {
   const b = el('button', 'copy'); b.type = 'button'; let back;
   const face = (say, path, cls) => { b.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`; b.setAttribute('aria-label', say); b.className = 'copy ' + cls; };
@@ -246,6 +309,17 @@ function block(b) {
   return el('details', 'steps', el('summary', '', `${b.steps.length} steps${bad ? `, ${bad} did not work` : ''}  ·  ${b.steps[b.steps.length - 1].text}`), ...b.steps.map(stepBox));
 }
 const atEnd = () => { const w = $('talk'); return w.scrollHeight - w.scrollTop - w.clientHeight < 80; };
+function waiting(q) {      // a message that is not in the chat yet; with an id it still waits on the computer and is yours to change
+  const n = el('div', 'me queued', q.text, el('small', '', (q.pics ? q.pics + (q.pics > 1 ? ' photos · ' : ' photo · ') : '') + (q.id ? 'goes in when this turn is done' : 'sent, goes in at its next step'))), pane = open.pane;
+  if (!q.id) return n;
+  const act = (name, what, then) => { const b = el('button', '', name); b.type = 'button'; b.onclick = async () => {
+    if (name === 'Edit' && ($('text').value || photos.length)) return note('Send or clear what is in your box first.', true);
+    n.querySelectorAll('button').forEach(x => x.disabled = true);
+    try { const r = await post('/later', {pane, id: q.id, do: what}); if (r.ok) { if (then) then(r); return; } note(r.why === 'question' ? 'It is asking something. Answer that first.' : r.why === 'gone' ? 'Too late, it was just sent.' : 'Not sent. It still waits here.', true); } catch (e) { note('No connection. Try again.', true); }
+    n.querySelectorAll('button').forEach(x => x.disabled = false); }; return b; };
+  n.append(el('div', '', act('Edit', 'take', r => { if (!open || open.pane !== pane) return; $('text').value = r.text; for (const p of r.photos) photos.push({name: p, sent: Promise.resolve(p)}); grow(); strip(); $('text').focus(); }), act('Remove', 'take'), act('Send now', 'now')));
+  return n;
+}
 function show(d, first) {
   const blocks = [], w = $('talk'), stay = !first && !atEnd(), keep = w.scrollHeight - w.scrollTop, old = made; made = new Map();
   for (const i of d.items) { const b = blocks[blocks.length - 1]; if (i.k !== 'do') blocks.push(i); else if (b && b.k === 'do') b.steps.push(i); else blocks.push({k: 'do', id: 'g' + i.id, steps: [i]}); }
@@ -253,26 +327,26 @@ function show(d, first) {
     if (was && was.n !== n && b.k === 'do' && was.n.open) n.open = true; made.set(key, {is, n}); return n; });
   if (d.more) { const b = el('button', '', 'Earlier messages'); b.id = 'talkmore'; b.onclick = () => { b.disabled = true; b.textContent = 'Loading…'; want += 150; earlier = true; cut && cut.abort(); }; nodes.unshift(b); }
   if (!nodes.length) nodes.push(el('div', 'line', 'No messages yet. Type the first one below.'));
-  for (const q of d.queued) nodes.push(el('div', 'me queued', q, el('small', '', 'waits its turn')));
-  if (d.card) { const box = el('div', '', el('pre', '', d.card.text || 'Claude is waiting for your answer.')); box.id = 'card';
+  for (const q of d.queued) nodes.push(waiting(q));
+  if (d.card) { const box = el('div', '', el('pre', '', d.card.text || 'It is waiting for your answer.')); box.id = 'card';
     if (d.card.cut) box.prepend(el('div', 'line', 'The beginning may be missing here. The terminal shows all of it.'));
     const press = o => { const key = o.key, b = el('button', '', o.text, ...(o.more ? [el('small', '', o.more)] : [])); b.onclick = async () => { box.querySelectorAll('button').forEach(x => x.disabled = true);
       try { if (!(await post('/key', {pane: open.pane, key, card: d.card.tag})).ok) note('That question changed. Look again.'); else if (/^Type something/.test(o.text)) return swap('terminal'); } catch (e) { note('Not sent.'); } setTimeout(() => box.querySelectorAll('button').forEach(x => x.disabled = false), 1500); }; return b; };
-    box.append(...d.card.options.map(press)); const t = el('button', '', 'Open the terminal'); t.onclick = () => swap('terminal'); box.append(t); nodes.push(box); }
+    box.append(...d.card.options.map(press)); if (d.card.free) box.append(el('div', 'line', 'Type your answer below and send it.')); const t = el('button', '', 'Open the terminal'); t.onclick = () => swap('terminal'); box.append(t); nodes.push(box); }
   // only what changed is touched, so a text you selected or a step you opened stays
   const have = [...w.childNodes], keepSet = new Set(nodes); have.forEach(n => keepSet.has(n) || n.remove());
   nodes.forEach((n, i) => { if (w.childNodes[i] !== n) w.insertBefore(n, w.childNodes[i] || null); });
   if (earlier && d.items.length) { w.scrollTop = w.scrollHeight - keep; earlier = false; } else if (!stay || mineSent) w.scrollTop = w.scrollHeight;
-  mineSent = false; $('down').hidden = atEnd();
+  mineSent = false; asked = d.card; $('down').hidden = atEnd();
 }
-let earlier = false, mineSent = false, busySince = 0;
+let asked = null, earlier = false, mineSent = false, busySince = 0;
 $('talk').addEventListener('scroll', () => { $('down').hidden = !open || $('talk').hidden || atEnd(); }, {passive: true});
 $('down').onclick = () => { $('talk').scrollTop = $('talk').scrollHeight; };
-$('stop').onclick = () => post('/key', {pane: open.pane, key: 'Escape'}).catch(() => note('Not sent.'));
+$('stop').onclick = () => post('/stop', {pane: open.pane}).then(r => { if (!r.ok) note(r.why === 'draft' ? 'Something is still typed on the computer, so Stop would only clear that. Use the terminal.' : 'Not stopped. Look at the terminal.', true); }, () => note('Not sent.'));
 function working() { const s = Math.max(0, Math.round((Date.now() - busySince) / 1000)); $('work').firstChild.textContent = 'Working… ' + (s < 60 ? s + ' s' : Math.floor(s / 60) + ' min'); }
 setInterval(() => { if (!$('work').hidden) working(); }, 1000);
 async function talk(c) {
-  $('talk').hidden = false; $('talk').replaceChildren(el('div', 'line', 'Loading…')); made = new Map(); want = 80; earlier = mineSent = false;
+  $('talk').hidden = false; $('talk').replaceChildren(el('div', 'line', 'Loading…')); made = new Map(); want = 80; asked = hint = null; sentHint = ''; earlier = mineSent = false;
   const me = round; let tag = '', first = true;
   while (me === round) {
     if (document.hidden) { await sleep(500); continue; }
@@ -283,7 +357,7 @@ async function talk(c) {
       note(''); tag = d.tag; if (!d.items) continue;
       $('work').hidden = d.state !== 'busy'; busySince = Date.now() - (d.now - d.since) * 1000; working();
       $('draft').hidden = !d.draft || $('send').disabled; $('draft').textContent = 'Already typed on the computer, goes along with your message: ' + d.draft;
-      show(d, first); first = false;
+      hint = d.hint; if (!hint) sentHint = ''; offer(); show(d, first); first = false;
     } catch (e) {
       if (me !== round || e === 'pair') return;
       if (e === 'gone') { list(); note('That chat was closed.'); return; }
@@ -305,10 +379,41 @@ for (const [name, key] of [['Esc', 'Escape'], ['⤓ Newest', 'C-End'], ['↑', '
 }
 $('keys').append($('fit'), $('less'), $('more'));
 const grow = () => { const t = $('text'); t.style.height = ''; t.style.height = Math.min(Math.max(t.scrollHeight + 2, 46), 140) + 'px'; };
-$('text').oninput = grow;
+$('text').oninput = () => { grow(); offer(); };
 // --- photos: made smaller here (which also leaves out where they were taken), then sent to the computer
 let photos = [];
+// --- the next message the chat suggests: tap it to edit it in the box. With the box empty, Send sends it as it is, and holding Send also puts it in the box
+let hint = null, sentHint = '', via = '';
+function offer() {
+  const on = hint && hint.text !== sentHint && open && !$('talk').hidden && !$('text').value && !photos.length && !$('send').disabled;
+  $('hint').hidden = !on; if (on) $('hint').textContent = hint.text;
+}
+async function fill(h) {      // all of it, in the box; false when it could not be had
+  const to = open; let text = h.text;
+  if (h.cut) try { text = (await post('/whole', {pane: to.pane, hint: h.text})).text; } catch (e) { text = ''; }
+  if (open !== to || $('text').value) return false;
+  if (!text) { note('That suggestion is gone.', true); return false; }
+  $('text').value = text; grow(); return true;
+}
+// The page handles the finger itself: otherwise Android can make a tap, or a selected word, out of the same touch
+const HOLD = 350;
+let filled = 0;      // when the suggestion last went in the box: a second tap in that moment does not send it
+function edit() {
+  const h = hint; if (!h || $('text').value) return; const t = $('text'); filled = Date.now(); t.focus();
+  fill(h).then(ok => { filled = Date.now(); offer(); if (ok) t.setSelectionRange(t.value.length, t.value.length); });
+}
+async function sendIt() { const h = hint; if (!h || sentHint === h.text) return; sentHint = h.text; $('hint').hidden = true; if (await fill(h)) { via = h.text; filled = 0; $('form').requestSubmit(); } else sentHint = ''; offer(); }
+function press(b, when, tap, hold) {
+  let x = 0, y = 0, at = 0, off = false, timer = 0;
+  b.addEventListener('touchstart', e => { if (!when()) { at = 0; return; } e.preventDefault(); x = e.touches[0].clientX; y = e.touches[0].clientY; off = e.touches.length > 1; at = Date.now(); b.classList.add('down'); clearTimeout(timer); timer = setTimeout(() => b.classList.add('long'), HOLD); }, {passive: false});
+  b.addEventListener('touchmove', e => { if (Math.hypot(e.touches[0].clientX - x, e.touches[0].clientY - y) > 12) off = true; }, {passive: true});
+  const end = e => { if (!at) return; if (e.cancelable) e.preventDefault(); const long = Date.now() - at >= HOLD; at = 0; clearTimeout(timer); b.classList.remove('down', 'long'); if (off || e.type === 'touchcancel') return; (long ? hold : tap)(); };
+  b.addEventListener('touchend', end, {passive: false}); b.addEventListener('touchcancel', end); b.oncontextmenu = e => e.preventDefault();
+}
+press($('hint'), () => true, edit, edit); $('hint').onclick = edit;      // the click is a mouse or a keyboard
+press($('send'), () => !$('hint').hidden, sendIt, edit);
 function strip() {
+  offer();
   $('photos').hidden = !photos.length || !open || open.kind !== 'chat';
   $('photos').replaceChildren(...photos.map(p => { const b = document.createElement('button'), x = document.createElement('i'); b.type = 'button'; b.setAttribute('aria-label', 'Take this photo out'); x.textContent = '×'; b.append(p.small || 'Photo', x);
     b.onclick = () => { photos = photos.filter(q => q !== p); strip(); }; return b; }));
@@ -334,17 +439,19 @@ function shared(names, text) {
 }
 async function goPane(pane) { const c = (await post('/chats')).chats.find(c => c.pane === pane); if (c && !(open && open.pane === pane)) { if (open) { open = c; chat0(c); } else chat(c); } }
 $('form').onsubmit = async e => {
-  e.preventDefault(); const t = $('text').value, mine = open && open.kind === 'chat' ? photos.slice() : []; if (!(t || mine.length) || !open) return;
-  const b = $('send'); b.disabled = true;
+  e.preventDefault(); if (Date.now() - filled < 400) return; if (!$('hint').hidden && !$('text').value) return sendIt(); const t = $('text').value, mine = open && open.kind === 'chat' ? photos.slice() : []; if (!(t || mine.length) || !open) return;
+  const b = $('send'), by = via; via = ''; b.disabled = true;
   try {
     note(mine.some(p => !p.name) ? 'Sending the photo to the computer…' : '');
     const names = await Promise.all(mine.map(p => p.sent)); if (names.some(n => !n)) { note('A photo did not arrive. Take it out and add it again.'); b.disabled = false; return; }
-    const to = open, chatty = !$('talk').hidden, r = await post('/type', {pane: to.pane, text: t, photos: names, talk: chatty});
-    if (r.why === 'question') { note('Claude is asking something. Answer that first, your message stays here.'); b.disabled = false; return; }
+    const to = open, chatty = !$('talk').hidden, r = await post('/type', {pane: to.pane, text: t, photos: names, talk: chatty, card: chatty && asked ? asked.tag : '', hint: by});
+    if (r.why === 'gone') { note('The chat moved on meanwhile. Your message stays here.', true); b.disabled = false; return; }
+    if (r.why === 'question') { note('It is asking something. Answer that first, your message stays here.'); b.disabled = false; return; }
     if (!r.ok) throw 0; $('text').value = ''; grow(); mineSent = true; photos = photos.filter(p => !mine.includes(p)); strip(); note('');
     if (chatty && /^[/!]/.test(t) && open === to) swap('terminal');      // commands answer on the screen
   } catch (x) { note('Not sure that was sent. Look at the screen before sending it again.'); }
-  b.disabled = false;
+  b.disabled = false; offer();
 };
 list();
+if (sessionStorage.back) { const pane = sessionStorage.back; delete sessionStorage.back; post('/chats').then(d => { const c = d.chats.find(c => c.pane === pane); if (c && !open) history.state ? chat0(c) : chat(c); }, () => {}); }
 </script></body></html>

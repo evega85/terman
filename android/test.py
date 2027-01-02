@@ -5,7 +5,7 @@ import json, os, re, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 S = sys.argv[1]; assert S.startswith("emulator-"), "only on an emulator"
 HERE = Path(__file__).resolve().parent; W = Path(tempfile.mkdtemp()); PIC = Path(sys.argv[2]) if len(sys.argv) > 2 else W; L = "terman-android"; A = "io.github.ucslabs.terman"; bad = 0
-os.environ.pop("TMUX", None); os.environ.update(HOME=str(W), TERMAN_STATE=str(W / "state"), TERMAN_TMUX=f"tmux -L {L}", TERMAN_MIRROR_PORT="18557", TERMAN_MIRROR_BIND="127.0.0.1", ANDROID_USER_HOME=f"{Path.home()}/.android")
+os.environ.pop("TMUX", None); os.environ.update(HOME=str(W), TERMAN_STATE=str(W / "state"), TERMAN_TMUX=f"tmux -L {L}", TERMAN_MIRROR_PORT="18557", TERMAN_QUOTA="off", TERMAN_MIRROR_BIND="127.0.0.1", ANDROID_USER_HOME=f"{Path.home()}/.android")
 sys.path.insert(0, str(HERE.parent)); import core, mirror
 def ok(c, what):
     global bad
