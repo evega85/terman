@@ -484,6 +484,18 @@ def new_chat(folder, sid="", agent="claude"):
         return open_window(folder, CCS, *([f"--{agent}"] if agent in ("agy", "hermes") else []), name, *(["--resume", sid] if sid else []), opened=lambda: clients(name))
 
 
+def new_hidden(folder, sid, agent):
+    """A chat going on without a window; its session name. "" when it did not start."""
+    with name_lock:
+        name = free_name(folder, agent)
+        cmd = ["env", "-C", str(folder), "CCS_HIDDEN=1", CCS, *([f"--{agent}"] if agent in ("agy", "hermes") else []), name, "--resume", sid]
+        if run(*TMUX, "list-sessions").returncode:      # the first one brings tmux itself along: not inside the service that asks, or a restart of that ends them all
+            run("systemd-run", "--user", "--scope", "--collect", "-q", *cmd)
+        if run(*TMUX, "has-session", "-t", f"={name}").returncode:
+            run(*cmd)
+        return name if run(*TMUX, "has-session", "-t", f"={name}").returncode == 0 else ""
+
+
 def show(t):
     """Bring a hidden one back on screen."""
     before = clients(t["name"])
@@ -571,8 +583,9 @@ def alive(t):
     return proc_table().get(t["pid"], (0, "", None))[2] == t["start"]
 
 
-def close(t, wait=6):
-    """Really stop it. A chat gets the chance to save and leave by itself first. True when it is gone."""
+def close(t, wait=6, asleep=False, **left):
+    """Really stop it. A chat gets the chance to save and leave by itself first. True when it is gone.
+    asleep: it stays in the phone's list, to wake it there. left: what was still to be sent, see remember."""
     if not alive(t):
         return True
     if t["kind"] == "chat":
@@ -594,7 +607,7 @@ def close(t, wait=6):
         time.sleep(0.1)
     gone = not alive(t)
     if gone and t["sid"]:
-        remember(t)
+        remember(t, asleep, **left)
     return gone
 
 
@@ -682,10 +695,15 @@ def set_popup(on):
         return False
 
 
-def remember(t):
+def remember(t, asleep=False, draft="", photos=()):
     old = [c for c in closed() if c["sid"] != t["sid"]]
-    new = dict(sid=t["sid"], agent=t.get("agent") or "claude", title=t["title"], folder=t["folder"], at=int(time.time()))
+    new = dict(sid=t["sid"], agent=t.get("agent") or "claude", title=t["title"], folder=t["folder"], at=int(time.time()), asleep=asleep, draft=draft, photos=list(photos))
     save("closed.json", [new, *old][:200])
+
+
+def awake(sid):
+    """No longer in the list of sleeping chats; it stays in Reopen."""
+    save("closed.json", [{**c, "asleep": False} if c["sid"] == sid else c for c in closed()])
 
 
 def closed():

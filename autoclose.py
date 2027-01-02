@@ -2,7 +2,7 @@
 """TerMan's auto-close, run every minute by terman-autoclose.timer. Closes Claude and agy chats that are hidden AND that the
 agent itself calls idle, after the time set in TerMan, or sooner (longest idle first) when the PC is short on memory.
 Never: on screen, working, background job, question waiting, unsent text, a wake-up scheduled, pinned, plain terminals.
-Closed chats are in TerMan's Reopen list. While trial_until is ahead it only reports."""
+Closed chats are in TerMan's Reopen list, and under Sleeping on the phone. While trial_until is ahead it only reports."""
 import json, subprocess, sys, time
 from pathlib import Path
 
@@ -90,7 +90,7 @@ def main():
             continue
         # look again right before closing: it may have been shown or used meanwhile
         fresh = next((x for x in core.terminals(plain=False) if key(x) == key(t)), None)
-        if fresh and may_close(fresh) and fresh["since"] == t["since"] and core.close(fresh):
+        if fresh and may_close(fresh) and fresh["since"] == t["since"] and core.close(fresh, asleep=True):
             closed.append((t, why))
             hidden.pop(key(t), None)
     core.save("auto.json", {"hidden": hidden, "told": told})

@@ -33,14 +33,14 @@ ok(got == {"del", "past", "wkold", "stop"}, f"keeps chats with a wake-up or repe
 ok(a.wakes("missing", now), "no transcript found: keep it")
 # whole run
 sent, shut, ts = [], [], [chat("one1"), chat("two2", 200)]
-core.terminals = lambda plain=True: [t for t in ts if t["name"] not in shut]; core.close = lambda t: shut.append(t["name"]) or True
+core.terminals = lambda plain=True: [t for t in ts if t["name"] not in shut]; how = []; core.close = lambda t, **k: how.append(k) or shut.append(t["name"]) or True
 a.tell = lambda *x: sent.append(x); mem = [20e9]; a.free_memory = lambda: mem[0]
 core.save("auto.json", {"hidden": {a.key(t): 1 for t in ts}}); core.save("settings.json", {**ON, "trial_until": now + 999})
 a.main(); a.main(); ok(not shut and len(sent) == 1, "trial: closes nothing, reports once")
-core.save("settings.json", ON); a.main(); ok(sorted(shut) == ["one1", "two2"] and len(sent) == 2, "live: closes and reports")
+core.save("settings.json", ON); a.main(); ok(sorted(shut) == ["one1", "two2"] and len(sent) == 2, "live: closes and reports"); ok(how == [{"asleep": True}] * 2, "and they can be woken from the phone")
 ok(len((core.STATE / "autoclose.log").read_text().splitlines()) == 4, "written to the log")
 shut.clear(); core.save("settings.json", {**ON, "idle_min": 0}); core.save("auto.json", {"hidden": {a.key(t): 1 for t in ts}}); mem[0] = 1e9
-core.close = lambda t: (shut.append(t["name"]), mem.__setitem__(0, 9e9)) and True
+core.close = lambda t, **k: (shut.append(t["name"]), mem.__setitem__(0, 9e9)) and True
 a.main(); ok(shut == ["two2"], "low memory: stops once there is room")
 shut.clear(); mem[0] = 20e9; core.save("settings.json", ON); core.save("auto.json", {"hidden": {a.key(t): 1 for t in ts}}); n = [0]
 def moving(plain=True): n[0] += 1; return ts if n[0] == 1 else [{**t, "shown": True} for t in ts]

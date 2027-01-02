@@ -55,6 +55,8 @@ the chat as wide as the phone while you look at it, also on the computer; it goe
 - When the chat suggests your next message, it stands above the box: tap it to edit it in the box, or press Send with an empty box to send it as it is.
 - What you send while a chat works waits on the computer until that turn is done. Until then you can edit it, remove it or send it now.
 - Each chat has the sign and colour of its agent. The $ button shows what is left of each plan, for 5 hours and for the week; it turns red when one runs low.
+- Swipe a chat to the right to let it sleep: its program ends and frees its memory, and it stays under Sleeping until you tap it to go on. Swipe to the left to close it.
+  You have 5 seconds to undo, and it asks first when something would be lost. What auto-close closes is under Sleeping too.
 - Drag the two lines at the right of a chat to put the list in your own order. New ones come first.
 - The copy icon is on your own messages, on every answer, and on each box with code or a prompt.
 - The camera button adds photos to a message for Claude Code, Antigravity or Hermes Agent. They are made smaller first, which also leaves out where they

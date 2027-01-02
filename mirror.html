@@ -26,6 +26,11 @@ form{display:flex;gap:8px;padding:8px}#photos{display:flex;gap:8px;overflow-x:au
 .logo.claude{background:#d97757}.logo.hermes{background:#e0b64a;color:#1d1a10}.logo.agy{background:#4b7bec}.logo.codex{background:#e6e8eb;color:#15171b}header .logo,#quota .logo{width:26px;height:26px}header .logo svg,#quota .logo svg{width:17px;height:17px}
 #quota table{width:100%;border-collapse:collapse;font-size:14px}#quota th{font-weight:400;color:#9aa1ab;text-align:left;font-size:12px;padding:0 0 2px}#quota td{padding:4px 12px 4px 0;vertical-align:middle}#quota td:first-child{white-space:nowrap;width:1%}#quota td:first-child .logo{display:inline-flex;vertical-align:middle;margin-right:8px}#quota td small{display:block;font-size:12px}#quota i{display:block;height:4px;border-radius:2px;background:#333842;margin:3px 0 2px;overflow:hidden}#quota i b{display:block;height:100%;background:#3fb950}#quota .low i b{background:#d4a72c}#quota .out i b{background:#f85149}
 .me.queued{opacity:1;background:#1f2f49;border:1px dashed #4d6fa3}.me.queued div{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}.me.queued button{padding:4px 12px;min-height:36px;font-size:14px;background:#2b3f61;border-color:#4d6fa3}
+.row{position:relative;overflow:hidden}.row.held{overflow:visible}.row .chat{touch-action:pan-y}.row.swipe>.chat,.row.swipe>.grip{transform:translateX(var(--x));background:#252931;border-radius:0}.row.back>.chat,.row.back>.grip{transition:transform .18s}
+.under{position:absolute;inset:0;display:none;align-items:center;gap:8px;padding:0 18px;color:#fff;font-size:15px;background:#3a3f48}.row.swipe .under{display:flex}.under svg{width:22px;height:22px}.under.sleep.sure{background:#9a6b00}.under.close{justify-content:flex-end}.under.close.sure{background:#b62324}
+#asleep h2{font-size:13px;font-weight:600;color:#9aa1ab;margin:22px 16px 0}#asleep .row{background:#1b1e24;border-style:dashed}#asleep .logo{filter:grayscale(.8);opacity:.75}#chats,#asleep{padding-bottom:4px}#list{padding-bottom:12px}
+#undo{display:flex;align-items:center;gap:12px;margin:8px 12px;padding:6px 6px 6px 16px;background:#333a45;border-radius:10px}#undo span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#undo button{background:none;border:0;color:#79b8ff;font-weight:600}
+dialog{background:#252931;color:inherit;border:1px solid #3a3f48;border-radius:14px;padding:20px;width:min(360px,calc(100vw - 32px))}dialog::backdrop{background:#000a}dialog h2{font-size:17px;margin:0 0 8px}dialog p{margin:6px 0;color:#c4c9d1}dialog div{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
 #usage{border:0;background:none;border-radius:22px;width:44px;padding:0;line-height:0}#usage svg{vertical-align:middle}#usage.low{color:#d4a72c}#usage.out{color:#f85149}#usage[aria-expanded=true]{background:#333a45}#quota[hidden]{display:none}
 #back{border:0;background:none;border-radius:22px;width:44px;padding:0;margin:0 -6px 0 -8px;line-height:0}#back svg{vertical-align:middle}#back:active{background:#39404b}
 #hint{display:block;margin:8px 8px 0;text-align:left;color:#b6bcc5;font-style:italic;border-style:dashed;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation}button{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}#send.down{background:#1f6fe0}#hint.down,#send.long{background:#2f81f7;color:#fff}
@@ -34,7 +39,7 @@ form{display:flex;gap:8px;padding:8px}#photos{display:flex;gap:8px;overflow-x:au
 <header><button id="back" hidden aria-label="Back to the list"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H5M11.5 5.5L5 12l6.5 6.5"/></svg></button><span id="who" hidden></span><h1 id="title">TerMan</h1><button id="usage" type="button" hidden aria-label="What is left of each plan" aria-expanded="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M17 6.5C16 5 14.3 4.5 12 4.5c-3 0-5 1.3-5 3.6 0 5 10.5 2.5 10.5 7.8 0 2.3-2.3 3.6-5.5 3.6-2.7 0-4.7-.8-5.7-2.6"/></svg></button><button id="swap" hidden></button></header>
 <p id="note" role="status" hidden></p>
 <main id="pair" hidden><p id="pairtext">This phone is not connected to TerMan yet.</p><div id="number" hidden></div><button id="ask" class="main">Connect this phone</button></main>
-<main id="list" hidden><div id="quota" hidden></div><div id="chats"></div></main>
+<main id="list" hidden><div id="quota" hidden></div><div id="chats"></div><div id="asleep"></div></main><div id="undo" role="status" hidden><span></span><button type="button">Undo</button></div><dialog id="sure"><h2></h2><section></section><div><button id="no" type="button">Cancel</button><button id="yes" type="button" class="main"></button></div></dialog>
 <div id="wrap" hidden><pre id="screen"></pre></div>
 <div id="talk" hidden></div><button id="down" hidden>↓ Newest</button><div id="work" hidden><span></span><button id="stop" type="button">Stop</button></div><p id="draft" hidden></p>
 <div id="keys" hidden><button id="fit" type="button" title="Make this chat as wide as the phone">Fit</button><button id="less" type="button" aria-label="Smaller text">A−</button><button id="more" type="button" aria-label="Larger text">A+</button></div><div id="photos" hidden></div><button id="hint" type="button" title="Tap to put it in the box" hidden></button><form id="form" hidden><input id="file" type="file" accept="image/*" multiple hidden><button id="photo" type="button" aria-label="Add a photo"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button><textarea id="text" rows="1" placeholder="Type here" autocomplete="off"></textarea><button id="send" class="main">Send</button></form>
@@ -44,12 +49,13 @@ let open = null, round = 0, size = +localStorage.size || 11, fitOn = localStorag
 let noted = 0;      // until when a message about your own photo stays, whatever the connection has to say
 const note = (t, hold) => { if (!t && Date.now() < noted) return; noted = hold ? Date.now() + 7000 : 0; $('note').textContent = t; $('note').hidden = !t; };
 async function post(path, data, signal) {
-  const r = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data || {}), signal});
+  const r = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data || {}), signal, keepalive: path === '/end' || path === '/forget'});
   if (r.status === 401) { view('pair'); throw 'pair'; }
   const d = await r.json(); if (!r.ok) throw d.error; return d;
 }
 function view(v) {
   $('pair').hidden = v !== 'pair'; $('list').hidden = v !== 'list';
+  $('undo').hidden = v !== 'list' || !ending;
   $('who').hidden = v !== 'chat'; if (v !== 'list') $('usage').hidden = true;
   for (const id of ['form', 'back']) $(id).hidden = v !== 'chat';
   for (const id of ['wrap', 'keys', 'talk', 'swap', 'work', 'draft', 'down', 'hint']) $(id).hidden = true;
@@ -70,13 +76,15 @@ $('ask').onclick = async () => {
 // --- a newer TerMan on the computer: the Android app keeps this page for days, so it loads itself again. Never while something is typed
 let edition = '';
 function renew(d) {
-  if (!edition) edition = d.page; if (d.page === edition || $('text').value || photos.length || held || $('send').disabled) return false;
+  if (!edition) edition = d.page; if (d.page === edition || $('text').value || photos.length || held || touching || ending || waking || $('send').disabled) return false;
   if (open) sessionStorage.back = open.pane; location.reload(); return true;
 }
 addEventListener('visibilitychange', async () => { if (!document.hidden && open) try { renew(await post('/chats')); } catch (e) { /* the chat itself says when the computer is away */ } });
 // --- the list
 const word = c => c.state === 'waiting' ? 'waiting for your answer' : c.busy ? 'working now' : c.state === 'shell' ? 'background job running' : c.kind === 'chat' ? 'ready' : 'terminal';
 $('usage').onclick = () => { const q = $('quota'); q.hidden = !q.hidden; $('usage').setAttribute('aria-expanded', !q.hidden); if (!q.hidden) $('list').scrollTop = 0; };
+let touching = false, ending = null, waking = '';      // a finger is on a row; what ends when the Undo is over; the chat being woken
+const gone = new Set();        // rows not to show: on their way out
 let held = null, moves = 0;       // the row under your finger; how often the order was changed here
 // whose chat it is: a sign and a colour for each, as on the tabs in Warp
 const NAMES = {claude: 'Claude', hermes: 'Hermes', agy: 'Antigravity', codex: 'Codex'};
@@ -113,29 +121,87 @@ function grip(row, title) {
   g.onkeydown = e => { const n = e.key === 'ArrowUp' ? row.previousElementSibling : e.key === 'ArrowDown' ? row.nextElementSibling : null; if (!n) return; e.preventDefault(); e.key === 'ArrowUp' ? row.after(n) : row.before(n); reorder(); };
   g.oncontextmenu = e => e.preventDefault(); return g;
 }
+// --- swipe a row: to the right it sleeps, to the left it closes. Nothing ends before the Undo is over
+const MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>', CROSS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+function finish() { if (!ending) return; const e = ending; ending = null; clearTimeout(e.timer); $('undo').hidden = true; e.run(); }
+function later(key, text, run) {      // gone from the list at once, done in 5 seconds
+  finish(); gone.add(key); ending = {key, run, timer: setTimeout(finish, 5000)}; $('undo').children[0].textContent = text; $('undo').hidden = $('list').hidden;
+}
+$('undo').children[1].onclick = () => { if (!ending) return; clearTimeout(ending.timer); gone.delete(ending.key); ending = null; $('undo').hidden = true; drawn(); };
+addEventListener('visibilitychange', () => { if (document.hidden) finish(); });
+function sure(title, lines, yes) {
+  const d = $('sure'), [h, s] = d.children; h.textContent = title; s.replaceChildren(...lines.map(l => el('p', '', l))); $('yes').textContent = yes;
+  return new Promise(r => { let said = false; $('yes').onclick = () => { said = true; d.close(); }; $('no').onclick = () => d.close(); d.onclose = () => r(said); d.showModal(); });
+}
+async function end(c, what) {
+  const word = what === 'sleep' ? 'Sleep' : 'Close', ask = extra => post('/end', {pane: c.pane, id: c.id, do: what, ...extra}), fail = () => { gone.delete(c.id); drawn(); note(`“${c.title}” is still open: that did not work.`, true); };
+  const go = async extra => { gone.add(c.id); drawn(); try { const r = await ask(extra); if (r.ok) return; gone.delete(c.id); drawn(); if (r.cannot) note(r.cannot, true); else if (r.ask) { if (await sure(`${word} “${c.title}”?`, r.ask, word)) go({sure: true}); } else fail(); } catch (e) { fail(); } };
+  try {
+    const r = await ask({check: true}); if (r.cannot) return note(r.cannot, true);
+    if (r.ask) { if (await sure(`${word} “${c.title}”?`, r.ask, word)) go({sure: true}); return; }
+    later(c.id, `${what === 'sleep' ? 'Going to sleep' : 'Closing'}: ${c.title}`, () => go({}));
+  } catch (e) { if (e !== 'pair') note('No connection to the computer. Nothing was ended.', true); }
+}
+function swipe(row, b, right, left) {      // right, left: what it does, or nothing
+  const under = el('span', 'under'); row.prepend(under); let x = 0, y = 0, dx = 0, on = false, id = null, moved = false;
+  const far = () => Math.abs(dx) > row.offsetWidth / 3 && (dx > 0 ? right : left);
+  b.addEventListener('pointerdown', e => { moved = false; if (held || touching || e.button || !e.isPrimary) return; touching = true; on = false; dx = 0; x = e.clientX; y = e.clientY; id = e.pointerId; });
+  b.addEventListener('pointermove', e => {
+    if (e.pointerId !== id) return; dx = e.clientX - x;
+    if (!on) { if (Math.abs(dx) < 12 || Math.abs(dx) < 1.5 * Math.abs(e.clientY - y)) return; on = moved = true; b.setPointerCapture(id); row.classList.remove('back'); row.classList.add('swipe'); }
+    const may = dx > 0 ? right : left, way = dx > 0 ? 'sleep' : 'close'; if (!under.classList.contains(way)) under.innerHTML = dx > 0 ? (right ? MOON + 'Sleep' : '') : left ? (left.word || 'Close') + CROSS : '';
+    under.className = `under ${way}${far() ? ' sure' : ''}`; row.style.setProperty('--x', `${may ? dx : dx / 5}px`);
+  });
+  const up = e => {
+    if (e.pointerId !== id) return; id = null; if (!on) { touching = false; return; } on = false; const does = e.type === 'pointerup' && far(); row.classList.add('back');
+    row.style.setProperty('--x', does ? `${Math.sign(dx) * row.offsetWidth}px` : '0px'); under.classList.toggle('sure', !!does);
+    setTimeout(async () => { try { if (does) await does(); } finally { touching = false; drawn(); } }, 180);
+  };
+  b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
+  b.addEventListener('click', e => { if (moved) { moved = false; e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+}
+async function wake(c) {
+  if (waking) return; waking = c.sid; drawn(); const me = round; note('');
+  try {
+    const r = await post('/wake', {sid: c.sid}); waking = ''; if (!r.ok) { drawn(); return note(r.why, true); }
+    if (me !== round || $('text').value || photos.length) { if (r.draft || r.photos.length) note(`“${c.title}” is awake. Its unsent message: ${r.draft || 'a photo'}`, true); return; }
+    chat(r.chat); if (r.draft || r.photos.length) { $('text').value = r.draft; for (const p of r.photos) photos.push({name: p, sent: Promise.resolve(p)}); grow(); strip(); }
+  } catch (e) { waking = ''; drawn(); if (e !== 'pair') note('No connection to the computer. Try again.', true); }
+}
+let last = null;
+function drawn() { if (last && !$('list').hidden && !held && !touching) rows(last); }
+function rows(d) {
+  last = d; const at = document.activeElement, on = at && at.className === 'grip' ? at.parentNode.dataset.pane : '', seen = new Set([...d.chats.map(c => c.id), ...d.asleep.map(c => c.sid)]);
+  for (const k of gone) if (!seen.has(k) && !(ending && ending.key === k)) gone.delete(k);
+  const now = d.chats.filter(c => !gone.has(c.id)), line = (c, parts, click) => {
+    const b = el('button', 'chat'), s = el('small', '', parts.filter(Boolean).join('  ·  ')), sign = logo(c.agent), row = el('div', 'row'); b.type = 'button'; b.append(sign, el('div', '', el('b', '', c.title), s)); row.append(b); b.onclick = click; return [row, b, sign]; };
+  $('chats').replaceChildren(...now.map(c => {
+    const [row, b, sign] = line(c, [NAMES[c.agent] || c.agent, word(c), c.folder, c.shown ? 'on screen' : 'hidden', c.unsent && 'has an unsent message'], () => chat(c));
+    if (c.kind === 'chat') sign.append(el('span', 'dot ' + (c.state === 'waiting' ? 'waiting' : c.busy ? 'busy' : 'idle'))); row.dataset.pane = c.pane;
+    swipe(row, b, c.kind === 'chat' ? () => end(c, 'sleep') : null, () => end(c, 'close')); if (now.length > 1) row.append(grip(row, c.title)); return row; }));
+  if (on) { const r = [...$('chats').children].find(r => r.dataset.pane === on); if (r && r.lastChild.className === 'grip') r.lastChild.focus(); }
+  if (!now.length) $('chats').textContent = 'No chats are open.';
+  const naps = d.asleep.filter(c => !gone.has(c.sid));
+  $('asleep').replaceChildren(...naps.length ? [el('h2', '', 'Sleeping · tap to wake'), ...naps.map(c => {
+    const t = new Date(c.at * 1000), day = t.toDateString() === new Date().toDateString() ? '' : t.toLocaleDateString([], {month: 'short', day: 'numeric'}) + ' ';
+    const [row, b] = line(c, waking === c.sid ? ['Waking…'] : [NAMES[c.agent] || c.agent, 'since ' + day + t.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}), c.folder, c.draft && 'has an unsent message'], () => wake(c));
+    const drop = () => later(c.sid, `Taken out: ${c.title}`, () => post('/forget', {sid: c.sid}).catch(() => { gone.delete(c.sid); note('Not taken out. Try again.', true); })); drop.word = 'Remove'; swipe(row, b, null, drop); return row; })] : []);
+}
 async function list() {
   view('list'); const me = round;
   while (me === round) {
     if (!document.hidden) try {
-      const moved = moves, d = await post('/chats'); if (me !== round) return; if (renew(d)) return; if (held || moved !== moves) { await sleep(300); continue; } note(photos.length || $('text').value ? 'Tap the chat it is for.' : '');
-      const at = document.activeElement, on = at && at.className === 'grip' ? at.parentNode.dataset.pane : '';
-      $('chats').replaceChildren(...d.chats.map(c => {
-        const b = document.createElement('button'), dot = document.createElement('span'), box = document.createElement('div'), t = document.createElement('b'), s = document.createElement('small');
-        b.className = 'chat'; dot.className = 'dot ' + (c.state === 'waiting' ? 'waiting' : c.busy ? 'busy' : c.kind === 'chat' ? 'idle' : ''); t.textContent = c.title;
-        s.textContent = [NAMES[c.agent] || c.agent, word(c), c.folder, c.shown ? 'on screen' : 'hidden', c.unsent && 'has an unsent message'].filter(Boolean).join('  ·  ');
-        const sign = logo(c.agent); if (c.kind === 'chat') sign.append(dot); box.append(t, s); b.append(sign, box); b.onclick = () => chat(c);
-        const row = document.createElement('div'); row.className = 'row'; row.dataset.pane = c.pane; row.append(b); if (d.chats.length > 1) row.append(grip(row, c.title)); return row; }));
-      if (on) { const r = [...$('chats').children].find(r => r.dataset.pane === on); if (r && r.lastChild.className === 'grip') r.lastChild.focus(); }
-      if (!d.chats.length) $('chats').textContent = 'No chats are open.';
-      let least = 100; const now = Date.now() / 1000, rows = Object.entries(d.quota).map(([k, a]) => {
+      const moved = moves, d = await post('/chats'); if (me !== round) return; if (renew(d)) return; if (held || touching || moved !== moves) { await sleep(300); continue; } note(photos.length || $('text').value ? 'Tap the chat it is for.' : '');
+      rows(d);
+      let least = 100; const now = Date.now() / 1000, plans = Object.entries(d.quota).map(([k, a]) => {
         const tr = el('tr', '', el('td', '', logo(k), NAMES[k] || k)), mine = a.parts.filter(p => k !== 'agy' || (p.group || '').includes('Gemini')), own = mine.length ? mine : a.parts;
         for (const name of ['5 hours', 'Week']) {
           const p = own.find(p => p.name === name), td = el('td'); tr.append(td); if (!p) { td.textContent = '–'; continue; }
           const full = p.resets && p.resets <= now, left = Math.round(full ? 100 : p.left), bar = el('b'), t = new Date(p.resets * 1000); bar.style.width = left + '%'; least = Math.min(least, left); td.className = left < 10 ? 'out' : left < 30 ? 'low' : '';
           td.append(left + '% left', el('i', '', bar), el('small', '', full || !p.resets || left > 99 ? 'full' : 'resets ' + (p.resets - now > 72000 ? t.toLocaleDateString([], {weekday: 'short'}) + ' ' : '') + t.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})));
         } return tr; });
-      $('usage').hidden = !rows.length; $('usage').className = least < 10 ? 'out' : least < 30 ? 'low' : ''; if (!rows.length) $('quota').hidden = true;
-      $('quota').replaceChildren(...rows.length ? [el('table', '', el('tr', '', el('th'), el('th', '', '5 hours'), el('th', '', 'Week')), ...rows)] : []);
+      $('usage').hidden = !plans.length; $('usage').className = least < 10 ? 'out' : least < 30 ? 'low' : ''; if (!plans.length) $('quota').hidden = true;
+      $('quota').replaceChildren(...plans.length ? [el('table', '', el('tr', '', el('th'), el('th', '', '5 hours'), el('th', '', 'Week')), ...plans)] : []);
     } catch (e) { if (e === 'pair') return; note('No connection to the computer. Trying again…'); }
     await sleep(3000);
   }

@@ -25,4 +25,5 @@ if ! tmux has-session -t "=$name" 2>/dev/null; then
   [ "${TERM_PROGRAM:-}" = WarpTerminal ] && tmux set-option -p -t "=$name:" allow-passthrough on 2>/dev/null
   tmux set-option -t "=$name:" @ccs 1 2>/dev/null
 fi
+[ -n "${CCS_HIDDEN:-}" ] && exit      # only started, without a window
 if [ -n "${TMUX:-}" ]; then exec tmux switch-client -t "=$name"; else exec tmux attach -t "=$name"; fi

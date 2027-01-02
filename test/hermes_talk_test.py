@@ -52,6 +52,7 @@ srv = ThreadingHTTPServer(("127.0.0.1", 0), Model); threading.Thread(target=srv.
 (home / "plugins/suggest/__init__.py").write_text("import agent.prompt_suggestion as p\np._on_local_server = lambda a: False\ndef register(ctx): pass\n")
 (home / "config.yaml").write_text(json.dumps({"model": {"provider": "custom", "default": "m", "base_url": f"http://127.0.0.1:{srv.server_port}/v1", "api_key": "x", "context_length": 131072}, "plugins": {"enabled": ["terman-marks", "suggest"]},
     "agent": {"api_max_retries": 1}, "approvals": {"mode": "manual"}, "telemetry": {"shared_metrics": {"enabled": False, "send": False, "offer_version": 2}}}))
+(R / "bin").mkdir(); (R / "bin/tmux").write_text(f"#!/bin/sh\nexec {shutil.which('tmux')} -L {L} \"$@\"\n"); (R / "bin/tmux").chmod(0o755); os.environ["PATH"] = f"{R}/bin:{os.environ['PATH']}"      # bin/ccs says just tmux
 web, cookie = None, ""
 def call(path, data=None):
     c = http.client.HTTPSConnection("127.0.0.1", PORT, context=ssl._create_unverified_context(), timeout=25); c.request("POST", path, json.dumps(data or {}), {"Content-Type": "application/json", "Cookie": cookie}); r = c.getresponse(); b = json.loads(r.read()); c.close()
@@ -61,6 +62,8 @@ def send(text, **k): return call("/type", {"pane": pane, "text": text, "talk": T
 def items(kind): return [i for i in talking()["items"] if i["k"] == kind]
 def card(words=""): return until(lambda: (c := talking()["card"]) and words in c["text"] and c)
 def press(c, key): return call("/key", {"pane": pane, "key": key, "card": c["tag"]})[1]["ok"]
+screen2 = lambda: T("capture-pane", "-p", "-t", pane)
+c_sid = lambda z: z[0]["sid"]
 def idle(n): return until(lambda: (d := talking())["state"] != "busy" and not d["card"] and sum(i["k"] == "say" and "All done" in i["text"] for i in d["items"]) >= n)
 try:
     T("-f", "/dev/null", "new-session", "-d", "-s", "p", "-x", "72", "-y", "40", "-c", str(R / "proj"), exe); T("set", "-g", "window-size", "latest"); pane = T("list-panes", "-a", "-F", "#{pane_id}").strip()
@@ -88,6 +91,16 @@ try:
     for _ in "half": T("send-keys", "-t", "p", "BSpace")
     time.sleep(0.6); ok(call("/stop", {"pane": pane})[1]["ok"] and call("/stop", {"pane": pane})[1]["ok"], "Stop, pressed twice"); ok(until(lambda: talking()["state"] != "busy", 8), "it stops"); time.sleep(5)
     call("/stop", {"pane": pane}); time.sleep(2); ok("❯" in screen() and core.terminals(plain=False)[0]["agent"] == "hermes", "and Hermes stays open, also when Stop comes too late")
+    row = lambda: next(iter(call("/chats")[1]["chats"]), None); naps = lambda: call("/chats")[1]["asleep"]
+    def over(c, do, **k): return call("/end", {"pane": c["pane"], "id": c["id"], "do": do, **k})[1]
+    until(lambda: row()["state"] == "idle"); c = row(); ok(over(c, "sleep", check=True) == {"ok": True} and row()["id"] == c["id"], "sleep: a look first changes nothing"); ok(over({**c, "id": "1 1"}, "sleep") == {"ok": True} and row()["id"] == c["id"], "sleep: only this very program")
+    send("SLOW nap"); until(lambda: talking()["state"] == "busy"); send("after the nap"); r = over(c, "sleep"); ok(not r["ok"] and len(r["ask"]) == 2 and "working" in r["ask"][0] and row(), f"sleep: asks when it works or something waits {r}")
+    said = [i["text"] for i in items("me")]; ok(over(c, "sleep", sure=True)["ok"] and not row(), "sleep: it is gone"); z = naps(); ok(len(z) == 1 and z[0]["draft"] and z[0]["agent"] == "hermes", f"sleep: and in the list of sleeping ones {z}")
+    db = lambda: __import__("sqlite3").connect(f"file:{home}/state.db?mode=ro", uri=True).execute("select turn_started_at from sessions where id=?", (z[0]["sid"],)).fetchone()[0]; ok(until(lambda: not db(), 8), "sleep: its turn ended too")
+    r = call("/wake", {"sid": z[0]["sid"]})[1]; ok(r["ok"] and r["draft"] == "after the nap" and not r["chat"]["shown"], f"wake: back without a window, with what was not sent {r}"); pane = r["chat"]["pane"]; ok(not naps() and [i["text"] for i in items("me")][:len(said)] == said, "wake: the same conversation")
+    ok(call("/wake", {"sid": z[0]["sid"]})[1]["ok"] and len(call("/chats")[1]["chats"]) == 1, "wake: twice gives one"); until(lambda: "❯" in screen2(), 60); time.sleep(3); k = len([i for i in items("say") if "All done" in i["text"]]); send("good morning"); ok(idle(k + 1), "wake: and it answers")
+    c = row(); ok(over(c, "close")["ok"] and not row() and not naps(), "close: gone, and not asleep"); ok(core.closed()[0]["sid"] == c_sid(z), "close: but in Reopen on the computer")
+    ok(call("/wake", {"sid": "nonsense"})[1]["ok"] is False, "wake: only what sleeps"); e = core.closed()[0]; core.save("closed.json", [{**e, "asleep": True}]); r = call("/wake", {"sid": e["sid"]})[1]; ok(r["ok"], "wake: once more"); pane = r["chat"]["pane"]; until(lambda: "❯" in screen2(), 60); time.sleep(3)
     if len(sys.argv) > 1:
         from playwright.sync_api import sync_playwright
         out = Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True); mirror.forget()

@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import core, quota, talk
+import autoclose, core, quota, talk
 from sqlite3 import Error as NoDatabase
 
 PORT = int(os.environ.get("TERMAN_MIRROR_PORT", 8557))
@@ -138,9 +138,14 @@ def look_up_quota():
     threading.Thread(target=run, daemon=True).start()
 
 
+def ident(t):
+    """This very program: pane and session names come back."""
+    return f"{t['pid']} {t['start']}"
+
+
 def chats():
     keep = ("pane", "title", "agent", "kind", "shown", "busy", "state", "unsent")
-    return [{**{k: t[k] for k in keep}, "folder": Path(t["folder"]).name, "talk": t["agent"] in ("claude", "hermes") and bool(t["sid"])} for t in core.arranged(core.terminals(plain=False))]
+    return [{**{k: t[k] for k in keep}, "id": ident(t), "folder": Path(t["folder"]).name, "talk": t["agent"] in ("claude", "hermes") and bool(t["sid"])} for t in core.arranged(core.terminals(plain=False))]
 
 
 def tmux(*cmd):
@@ -208,6 +213,20 @@ def stop(pane, who):
         return tmux("send-keys", "-t", pane, "C-c").returncode == 0
 
 
+def typed(pane):
+    """What stands in the box of a chat, over all its lines."""
+    rows = tmux("capture-pane", "-p", "-N", "-t", pane).stdout.splitlines()
+    at = max((n for n, l in enumerate(rows) if "❯" in l), default=None)
+    if at is None:
+        return ""
+    text = rows[at].split("❯", 1)[1]
+    for l in rows[at + 1:]:
+        if "───" in l:
+            break
+        text += l
+    return " ".join(text.split())
+
+
 def whole(pane, who, shown):
     """All of a suggestion that Hermes shortened: taken into its box with Tab, read there, and the box emptied again. "" when that did not work."""
     with lock:
@@ -225,19 +244,12 @@ def whole(pane, who, shown):
             if not core.unsent(who[1]):
                 return ""
             time.sleep(0.2)
-            rows = tmux("capture-pane", "-p", "-N", "-t", pane).stdout.splitlines()
-            at = max(n for n, l in enumerate(rows) if "❯" in l)
-            text = rows[at].split("❯", 1)[1]
-            for l in rows[at + 1:]:
-                if "───" in l:
-                    break
-                text += l
+            text = typed(pane)
             tmux("send-keys", "-t", pane, "C-u")
             while core.unsent(who[1]) and time.time() < end + 2:
                 time.sleep(0.05)
         finally:
             whole.busy.discard(pane)
-        text = " ".join(text.split())
         if not text.startswith(shown[:-1].rstrip()):
             return ""
         whole.known[pane] = (shown, text)
@@ -323,6 +335,81 @@ class Later:
                 self.look(time.time())
             except Exception as e:      # one bad look must not end the watching
                 print("terman-mirror: later", repr(e), file=sys.stderr)
+
+
+def doubts(t, sleep):
+    """(what to ask before this one is ended, why it cannot sleep)"""
+    if t["kind"] != "chat":
+        return ["Something is running in it, and that stops."] if t["busy"] else [], "A plain terminal cannot be woken again. Swipe the other way to close it."
+    c, out, cannot = chat(t["pane"]), [], ""
+    if c:
+        who, info = c
+        if question(t["pane"], who, info):
+            out.append("It is waiting for your answer.")
+        elif working(who, info):
+            out.append("It is working right now, and that stops.")
+        try:
+            r = reader(who, info)
+            if r:
+                r.fresh(20)
+            if not r or not r.last(1)["items"]:
+                cannot = "Nothing was said in it yet, so there is nothing to wake. Swipe the other way to close it."
+        except NoDatabase:
+            pass
+        if who[0] == "claude" and not cannot and autoclose.wakes(t["sid"], time.time()):
+            out.append("It has a wake-up or a repeating check planned, and that will not run.")
+    if not t["sid"]:
+        cannot = cannot or "TerMan does not know which conversation this is, so it could not wake it again."
+    if t["state"] == "shell":
+        out.append("A background job is running in it, and that stops.")
+    if t["unsent"] or later.of(t["pane"], t["pid"]):
+        out.append("It has a message that was not sent yet. " + ("You get it back when you wake it." if sleep else "That will be lost."))
+    if t["keep"]:
+        out.append("It is set to Keep open.")
+    return out, cannot
+
+
+def end(t, sleep):
+    """Put it to sleep or close it. True when it is gone."""
+    pane, left = t["pane"], dict(asleep=False)
+    mine = later.of(pane, t["pid"])
+    if sleep:
+        left = dict(asleep=True, draft="\n\n".join(x for x in (*[m["text"] for m in mine], typed(pane) if t["unsent"] else "") if x), photos=[p for m in mine for p in m["photos"]])
+    c = chat(pane)
+    if c and c[0][0] == "hermes" and working(*c):      # its turns run in a service of its own and would go on
+        stop(pane, c[0])
+        until = time.time() + 5
+        while working(*(chat(pane) or c)) and time.time() < until:
+            time.sleep(0.2)
+    return core.close(t, **left)
+
+
+waking = threading.Lock()
+
+
+def wake(sid):
+    """Start a sleeping chat again, without a window on the computer: the chat for the phone with what was left to send, or why not."""
+    with waking:
+        here = lambda: next((c for c in core.terminals(plain=False) if c["sid"] == sid), None)
+        c = next((c for c in core.closed() if c["sid"] == sid and c.get("asleep")), None)
+        t = here()
+        if not t:
+            if not c:
+                return "It is not asleep any more."
+            if not Path(c["folder"]).is_dir():
+                return "Its folder is gone or not connected, so it cannot be woken."
+            name, until = core.new_hidden(c["folder"], sid, c["agent"]), time.time() + 30
+            while name and time.time() < until:
+                t = next((x for x in core.terminals(plain=False) if x["name"] == name), None)
+                if not t or t["agent"] and (t["sid"] or c["agent"] == "agy"):
+                    break
+                time.sleep(0.3)
+            if not t:
+                return "It did not start. It is still asleep."
+        core.awake(sid)
+        row = next((x for x in chats() if x["pane"] == t["pane"]), None)
+        photos = [p for p in (c or {}).get("photos", []) if (PHOTOS / p).is_file()]
+        return dict(chat=row, draft=(c or {}).get("draft", ""), photos=photos) if row else "It did not start."
 
 
 def undelivered(pane, items, busy):
@@ -586,7 +673,10 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/chats":
             look_up_quota()
             saved = core.load("quota.json", {})
-            return self.reply({"page": hashlib.sha256(PAGE.read_bytes()).hexdigest()[:16], "chats": chats(), "quota": saved.get("agents", {}) if core.load("settings.json", {}).get("quota", True) else {}})
+            running = {t["sid"] for t in core.terminals(plain=False)}
+            asleep = [{**{k: c[k] for k in ("sid", "title", "agent", "at")}, "folder": Path(c["folder"]).name, "draft": bool(c.get("draft") or c.get("photos"))}
+                      for c in core.closed() if c.get("asleep") and c["sid"] not in running][:30]
+            return self.reply({"asleep": asleep, "page": hashlib.sha256(PAGE.read_bytes()).hexdigest()[:16], "chats": chats(), "quota": saved.get("agents", {}) if core.load("settings.json", {}).get("quota", True) else {}})
         if self.path == "/news":
             return self.reply(news.since(d.get("seq", ""), min(d["hold"], 300) if type(d.get("hold")) is int else 300))
         if self.path == "/order":
@@ -595,6 +685,22 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply({"error": "bad request"}, 400)
             core.arrange([now[p] for p in dict.fromkeys(d["panes"]) if p in now])
             return self.reply({"ok": True})
+        if self.path == "/wake" and isinstance(d.get("sid"), str):
+            r = wake(d["sid"])
+            return self.reply({"ok": False, "why": r} if isinstance(r, str) else {"ok": True, **r})
+        if self.path == "/forget" and isinstance(d.get("sid"), str):
+            core.awake(d["sid"])
+            return self.reply({"ok": True})
+        if self.path == "/end" and d.get("do") in ("sleep", "close"):
+            t, sleep = next((t for t in core.terminals(plain=False) if t["pane"] == d.get("pane") and ident(t) == d.get("id")), None), d["do"] == "sleep"
+            if not t:
+                return self.reply({"ok": True})
+            doubt, cannot = doubts(t, sleep)
+            if sleep and cannot:
+                return self.reply({"ok": False, "cannot": cannot})
+            if doubt and d.get("sure") is not True:
+                return self.reply({"ok": False, "ask": doubt})
+            return self.reply({"ok": True if d.get("check") else end(t, sleep)})
         pane = d.get("pane")
         if not there(pane):
             return self.reply({"error": "gone"}, 404)

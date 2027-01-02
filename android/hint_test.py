@@ -42,6 +42,9 @@ try:
     clear(); b = see("Send"); sh(f"input swipe {b[0]} {b[1]} {b[0]} {b[1]} 1200"); time.sleep(1.5); shot("app4"); page = ui(); ok(box() == HINT and not (W / "got").exists(), f"holding Send puts it in the box {box()!r}"); ok(not re.search('"(Copy|Select all|Share)"', page), "and does not select the word Send")
     clear(); b = see("Send"); sh(f"input tap {b[0]} {b[1]}"); ok(until(lambda: (W / "got").exists()) and (W / "got").read_text() == HINT, "Send with an empty box sends it as it is"); shot("app3")
     sh("input text Y"); time.sleep(0.7); b = see("Send"); sh(f"input swipe {b[0]} {b[1]} {b[0]} {b[1]} 900"); time.sleep(1); ok(not re.search('"(Copy|Select all|Share)"', ui()), "also not with your own text in the box")
+    T("new-session", "-d", "-s", "spare", "-c", "/usr", "bash --norc"); sh("input keyevent BACK"); w = int(re.search(r"(\d+)x", sh("wm size"))[1]); at = see("usr"); left = lambda: "spare" in T("list-sessions")
+    sh(f"input swipe {w * 3 // 4} {at[1]} {w // 6} {at[1]} 300"); ok(see("Undo", 4) and left(), "swiped to the left: not closed yet"); shot("app5"); ok(until(lambda: not left(), 15), "and then closed")
+    at = see("Garden plan"); sh(f"input swipe {w // 4} {at[1]} {w * 5 // 6} {at[1]} 300"); ok(see("Undo", 4), "swiped to the right: going to sleep"); ok(see("Sleeping", 20) and "garden" not in T("list-sessions"), "and asleep"); shot("app6")
 finally:
     srv.terminate(); srv.wait(5); T("kill-server"); shutil.rmtree(W, ignore_errors=True) if PIC != W else None
 print("APP HINT FAILED" if bad else "APP HINT PASS"); sys.exit(bool(bad))
